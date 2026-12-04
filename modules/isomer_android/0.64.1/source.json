@@ -1,0 +1,9 @@
+{
+    "url": "https://github.com/AttilaTheFun/isomer/archive/refs/tags/v0.64.1.tar.gz",
+    "integrity": "sha256-iYMqI0bdVqzH0NygGbj4iBdpQIXZs9M5X9E3Xoh0AMI=",
+    "strip_prefix": "isomer-0.64.1/android/module",
+    "patches": {
+        "module_dot_bazel.patch": "sha256-fjA5svWDSgy3L8btpWKGl9xqHQlwBejiqJq5yuEHUhs="
+    },
+    "patch_strip": 1
+}
