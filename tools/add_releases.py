@@ -52,8 +52,8 @@ WITHIN = {
     # Isomer's iPhone and Mac apps (isomer's docs/platform_modules.md), from 0.58.
     "isomer_apple": ("apple/module", "0.58"),
     # Apple's frameworks by one name for libraries shared with Apple-only
-    # graphs (isomer's docs/platform_modules.md), from 0.67.
-    "isomer_frameworks": ("frameworks/module", "0.67"),
+    # graphs (isomer's docs/platform_modules.md), from 0.68.
+    "isomer_frameworks": ("frameworks/module", "0.68"),
 }
 
 
