@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # The modules whose releases are added as they are published: a release of
 # our own, from its tag (not a fork's patched commit, which someone adds by
 # hand with add_version.py --fork).
-FOLLOWED = ["isomer", "isomer_android", "isomer_android_maven", "isomer_apple"]
+FOLLOWED = ["isomer", "isomer_android", "isomer_android_maven", "isomer_apple", "isomer_frameworks"]
 
 # Modules released from a directory of another's repository, with it: the
 # directory, and the first MAJOR.MINOR whose releases have it. Their
@@ -51,6 +51,9 @@ WITHIN = {
     "isomer_android_maven": ("android/maven_module", "0.54"),
     # Isomer's iPhone and Mac apps (isomer's docs/platform_modules.md), from 0.58.
     "isomer_apple": ("apple/module", "0.58"),
+    # Apple's frameworks by one name for libraries shared with Apple-only
+    # graphs (isomer's docs/platform_modules.md), from 0.68.
+    "isomer_frameworks": ("frameworks/module", "0.68"),
 }
 
 
