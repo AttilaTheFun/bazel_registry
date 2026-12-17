@@ -1,0 +1,281 @@
+rules_apple 5.3.1 on a Linux execution platform with rules_applejuice's toolchains: its Apple actions no longer ask
+for a macOS execution platform, and the macOS programs it ran by absolute path (/usr/bin/xcrun, codesign, ditto,
+derq, /usr/libexec/PlistBuddy) are found on PATH, where rules_applejuice's forwarders run macOS's own.
+
+diff --git a/apple/dtrace.bzl b/apple/dtrace.bzl
+index 7d6e28b..2831065 100644
+--- a/apple/dtrace.bzl
++++ b/apple/dtrace.bzl
+@@ -95,9 +95,6 @@ dtrace_compile = rule(
+             doc = "dtrace(.d) source files to be compiled.",
+         ),
+     }),
+-    exec_compatible_with = [
+-        "@platforms//os:macos",
+-    ],
+     fragments = ["apple"],
+     doc = """
+ Compiles
+diff --git a/apple/internal/apple_toolchains.bzl b/apple/internal/apple_toolchains.bzl
+index f11af41..cccf933 100644
+--- a/apple/internal/apple_toolchains.bzl
++++ b/apple/internal/apple_toolchains.bzl
+@@ -355,7 +355,6 @@ def _use_apple_exec_group_toolchain():
+             toolchains = [config_common.toolchain_type(APPLE_XPLAT_TOOLCHAIN_TYPE)],
+         ),
+         APPLE_MAC_EXEC_GROUP: exec_group(
+-            exec_compatible_with = ["@platforms//os:macos"],
+             toolchains = [config_common.toolchain_type(APPLE_MAC_TOOLCHAIN_TYPE)],
+         ),
+     }
+diff --git a/apple/internal/codesigning_support.bzl b/apple/internal/codesigning_support.bzl
+index 7a8eeec..8f76654 100644
+--- a/apple/internal/codesigning_support.bzl
++++ b/apple/internal/codesigning_support.bzl
+@@ -126,7 +126,7 @@ def _codesign_args_for_path(
+ 
+     cmd_codesigning = [
+         "--codesign",
+-        "/usr/bin/codesign",
++        "codesign",
+     ]
+ 
+     # Add quotes for sanitizing inputs when they're invoked directly from a shell script, for
+diff --git a/apple/internal/compilation_support.bzl b/apple/internal/compilation_support.bzl
+index 0357b7f..3d47dd4 100644
+--- a/apple/internal/compilation_support.bzl
++++ b/apple/internal/compilation_support.bzl
+@@ -190,7 +190,7 @@ def _register_binary_strip_action(
+             apple_common.apple_host_system_env(xcode_config) |
+             apple_common.target_apple_env(xcode_config, apple_common_platform)
+         ),
+-        executable = "/usr/bin/xcrun",
++        executable = "xcrun",
+         execution_requirements = xcode_config.execution_info(),
+         inputs = [binary],
+         mnemonic = "ObjcBinarySymbolStrip",
+diff --git a/apple/internal/docc.bzl b/apple/internal/docc.bzl
+index a9af86b..27f7313 100644
+--- a/apple/internal/docc.bzl
++++ b/apple/internal/docc.bzl
+@@ -184,7 +184,7 @@ done
+         inputs = depset(docc_build_inputs),
+         outputs = [doccarchive_dir],
+         mnemonic = "DocCConvert",
+-        executable = "/usr/bin/xcrun",
++        executable = "xcrun",
+         arguments = [arguments],
+         progress_message = "Converting .doccarchive for %{label}",
+         execution_requirements = execution_requirements,
+diff --git a/apple/internal/entitlements_support.bzl b/apple/internal/entitlements_support.bzl
+index aae3e1f..16061db 100644
+--- a/apple/internal/entitlements_support.bzl
++++ b/apple/internal/entitlements_support.bzl
+@@ -422,7 +422,7 @@ def _generate_der_entitlements(
+         ],
+         env = shared_environment.default_env,
+         exec_group = mac_exec_group,
+-        executable = "/usr/bin/derq",
++        executable = "derq",
+         inputs = [entitlements],
+         mnemonic = "ProcessDEREntitlements",
+         outputs = [der_entitlements],
+diff --git a/apple/internal/partials/apple_symbols_file.bzl b/apple/internal/partials/apple_symbols_file.bzl
+index 028c783..fb3916f 100644
+--- a/apple/internal/partials/apple_symbols_file.bzl
++++ b/apple/internal/partials/apple_symbols_file.bzl
+@@ -78,7 +78,7 @@ def _apple_symbols_file_partial_impl(
+             inputs = inputs,
+             outputs = [output],
+             command = (
+-                "mkdir -p {output} && /usr/bin/xcrun symbols -noTextInSOD " +
++                "mkdir -p {output} && xcrun symbols -noTextInSOD " +
+                 "-noDaemon -arch all -symbolsPackageDir {output} {inputs} >/dev/null"
+             ).format(
+                 output = shell.quote(output.path),
+diff --git a/apple/internal/resource_actions/app_intents.bzl b/apple/internal/resource_actions/app_intents.bzl
+index de2fc8b..431e3f4 100644
+--- a/apple/internal/resource_actions/app_intents.bzl
++++ b/apple/internal/resource_actions/app_intents.bzl
+@@ -83,7 +83,7 @@ def generate_app_intents_metadata_bundle(
+     )
+ 
+     args = actions.args()
+-    args.add("/usr/bin/xcrun")
++    args.add("xcrun")
+     args.add("appintentsmetadataprocessor")
+ 
+     # FB347041279: Though this is not required for --compile-time-extraction, which is the only
+diff --git a/apple/internal/resource_actions/metals.bzl b/apple/internal/resource_actions/metals.bzl
+index 49dba11..662697a 100644
+--- a/apple/internal/resource_actions/metals.bzl
++++ b/apple/internal/resource_actions/metals.bzl
+@@ -91,7 +91,7 @@ def compile_metals(*, actions, mac_exec_group, input_files, output_file, platfor
+         apple_support.run(
+             actions = actions,
+             exec_group = mac_exec_group,
+-            executable = "/usr/bin/xcrun",
++            executable = "xcrun",
+             inputs = [input_metal] + hdrs,
+             outputs = [air_file],
+             arguments = [args],
+@@ -110,7 +110,7 @@ def compile_metals(*, actions, mac_exec_group, input_files, output_file, platfor
+     apple_support.run(
+         actions = actions,
+         exec_group = mac_exec_group,
+-        executable = "/usr/bin/xcrun",
++        executable = "xcrun",
+         inputs = air_files,
+         outputs = [output_file],
+         arguments = [args],
+diff --git a/apple/internal/resource_actions/png.bzl b/apple/internal/resource_actions/png.bzl
+index d31c51b..2c4f6ac 100644
+--- a/apple/internal/resource_actions/png.bzl
++++ b/apple/internal/resource_actions/png.bzl
+@@ -63,7 +63,7 @@ def copy_png(*, actions, mac_exec_group, input_file, output_file, platform_prere
+             ],
+             env = shared_environment.default_env,
+             exec_group = mac_exec_group,
+-            executable = "/usr/bin/xcrun",
++            executable = "xcrun",
+             inputs = [input_file],
+             mnemonic = "CopyPng",
+             outputs = [output_file],
+diff --git a/apple/internal/resource_actions/texture_atlas.bzl b/apple/internal/resource_actions/texture_atlas.bzl
+index 73b43b5..990a50a 100644
+--- a/apple/internal/resource_actions/texture_atlas.bzl
++++ b/apple/internal/resource_actions/texture_atlas.bzl
+@@ -51,7 +51,7 @@ def compile_texture_atlas(
+             output_dir.path,
+         ],
+         exec_group = mac_exec_group,
+-        executable = "/usr/bin/xcrun",
++        executable = "xcrun",
+         inputs = input_files,
+         mnemonic = "CompileTextureAtlas",
+         outputs = [output_dir],
+diff --git a/apple/internal/resource_rules/apple_metal_library.bzl b/apple/internal/resource_rules/apple_metal_library.bzl
+index f8d5f1f..73069f3 100644
+--- a/apple/internal/resource_rules/apple_metal_library.bzl
++++ b/apple/internal/resource_rules/apple_metal_library.bzl
+@@ -98,7 +98,7 @@ def _apple_metal_library_impl(ctx):
+         apple_fragment = platform_prerequisites.apple_fragment,
+         arguments = [args],
+         exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+-        executable = "/usr/bin/xcrun",
++        executable = "xcrun",
+         inputs = ctx.files.srcs + ctx.files.hdrs,
+         mnemonic = "MetallibCompile",
+         outputs = [out],
+diff --git a/apple/internal/rule_factory.bzl b/apple/internal/rule_factory.bzl
+index ac4fa9a..bae259d 100644
+--- a/apple/internal/rule_factory.bzl
++++ b/apple/internal/rule_factory.bzl
+@@ -143,9 +143,6 @@ def _create_apple_rule(
+         attrs = dicts.add(*attrs),
+         cfg = cfg,
+         doc = doc,
+-        exec_compatible_with = [
+-            "@platforms//os:macos",
+-        ],
+         executable = is_executable,
+         exec_groups = apple_toolchain_utils.use_apple_exec_group_toolchain(),
+         fragments = ["apple", "cpp", "objc"],
+@@ -180,11 +177,7 @@ def _create_apple_test_rule(*, doc, implementation, platform_type):
+         doc = doc,
+         exec_groups = dicts.add(
+             {
+-                "test": exec_group(
+-                    exec_compatible_with = [
+-                        "@platforms//os:macos",
+-                    ],
+-                ),
++                "test": exec_group(),
+             },
+             apple_toolchain_utils.use_apple_exec_group_toolchain(),
+         ),
+diff --git a/tools/app_intents_nl_training_tool/app_intents_nl_training_tool.py b/tools/app_intents_nl_training_tool/app_intents_nl_training_tool.py
+index cb0630c..c3af248 100644
+--- a/tools/app_intents_nl_training_tool/app_intents_nl_training_tool.py
++++ b/tools/app_intents_nl_training_tool/app_intents_nl_training_tool.py
+@@ -125,7 +125,7 @@ def main(argv):
+     # The tool writes root.ssu.yaml into the --extracted-metadata-path directory, which is a
+     # read-only input, unless --deployment-postprocessing is passed.
+     returncode, stdout, stderr = execute.execute_and_filter_output([
+-        "/usr/bin/xcrun",
++        "xcrun",
+         "appintentsnltrainingprocessor",
+         "--infoplist-path", args.infoplist,
+         "--temp-dir-path", ssu_dir,
+diff --git a/tools/environment_plist/environment_plist.sh b/tools/environment_plist/environment_plist.sh
+index 1dca56d..8416394 100755
+--- a/tools/environment_plist/environment_plist.sh
++++ b/tools/environment_plist/environment_plist.sh
+@@ -47,7 +47,7 @@ shift
+ done
+ 
+ set +e
+-PLATFORM_DIR=$(/usr/bin/xcrun --sdk "${PLATFORM}" --show-sdk-platform-path 2>/dev/null)
++PLATFORM_DIR=$(xcrun --sdk "${PLATFORM}" --show-sdk-platform-path 2>/dev/null)
+ XCRUN_EXITCODE=$?
+ set -e
+ if [[ ${XCRUN_EXITCODE} -ne 0 ]] ; then
+@@ -55,7 +55,7 @@ if [[ ${XCRUN_EXITCODE} -ne 0 ]] ; then
+ and SDK version pair is not available."
+   # Since this already failed, assume this is going to fail again. With
+   # set -e, this will produce the appropriate stderr and error code.
+-  /usr/bin/xcrun --sdk "${PLATFORM}" --show-sdk-platform-path 2>&1
++  xcrun --sdk "${PLATFORM}" --show-sdk-platform-path 2>&1
+ fi
+ 
+ PLATFORM_PLIST="${PLATFORM_DIR}"/Info.plist
+@@ -64,9 +64,11 @@ PLIST="${TEMPDIR}/env.plist"
+ trap 'rm -rf "${TEMPDIR}"' ERR EXIT
+ 
+ os_build=$(sw_vers -buildVersion)
+-compiler=$(/usr/libexec/PlistBuddy -c "Print :DefaultProperties:DEFAULT_COMPILER" "${PLATFORM_PLIST}")
+-xcodebuild_version_sdk_output=$(/usr/bin/xcrun xcodebuild -version -sdk "${PLATFORM}" 2>/dev/null)
+-xcodebuild_version_output=$(/usr/bin/xcrun xcodebuild -version 2>/dev/null)
++# (PlistBuddy on PATH where it is there: rules_applejuice's forwarder on Linux; a Mac's own otherwise)
++PLISTBUDDY=$(command -v PlistBuddy || echo /usr/libexec/PlistBuddy)
++compiler=$("${PLISTBUDDY}" -c "Print :DefaultProperties:DEFAULT_COMPILER" "${PLATFORM_PLIST}")
++xcodebuild_version_sdk_output=$(xcrun xcodebuild -version -sdk "${PLATFORM}" 2>/dev/null)
++xcodebuild_version_output=$(xcrun xcodebuild -version 2>/dev/null)
+ # Parses 'PlatformVersion N.N' into N.N.
+ platform_version=$(echo "${xcodebuild_version_sdk_output}" | grep PlatformVersion | cut -d ' ' -f2)
+ # Parses 'ProductBuildVersion NNNN' into NNNN.
+@@ -79,7 +81,7 @@ xcode_version_string=$(echo "${xcodebuild_version_output}" | grep Xcode | cut -d
+ # Converts '7.1' -> 0710, and '7.1.1' -> 0711.
+ xcode_version=$(/usr/bin/printf '%02d%d%d\n' $(echo "${xcode_version_string//./ }"))
+ 
+-/usr/libexec/PlistBuddy \
++"${PLISTBUDDY}" \
+     -c "Add :DTPlatformBuild string ${platform_build:-""}" \
+     -c "Add :DTSDKBuild string ${sdk_build:-""}" \
+     -c "Add :DTPlatformVersion string ${platform_version:-""}" \
+diff --git a/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py b/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py
+index 138ee05..a75a01d 100644
+--- a/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py
++++ b/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py
+@@ -388,7 +388,7 @@ def main() -> None:
+   # using shutil/zip already stripped the extended attributes of the bundle.
+   execute.execute_and_filter_output(
+       cmd_args=[
+-          "/usr/bin/ditto",
++          "ditto",
+           "-c",
+           "-k",  # use PKZip format for bundletool compatibility.
+           "--keepParent",  # preserves the .framework directory.
+diff --git a/tools/xcarchivetool/make_xcarchive.py b/tools/xcarchivetool/make_xcarchive.py
+index 983debe..e2a380b 100644
+--- a/tools/xcarchivetool/make_xcarchive.py
++++ b/tools/xcarchivetool/make_xcarchive.py
+@@ -54,7 +54,7 @@ def _get_codesign_info(app_path: str) -> _CodeSignInfo:
+   """Returns the codesign information for the given app bundle using codesign tool."""
+ 
+   _, _, output = execute.execute_and_filter_output([
+-    "/usr/bin/codesign",
++    "codesign",
+     "-vv",
+     "-d",
+     app_path,
