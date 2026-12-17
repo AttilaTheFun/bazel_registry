@@ -59,24 +59,52 @@ import Testing
         == Data("module(name = \"m\")\n".utf8))
 }
 
-@Test func versionOrder() {
-    #expect(Registry.versionPrecedes("4.3.0.isomer.2", "4.4.0.isomer.1"))
-    #expect(Registry.versionPrecedes("4.9.0.isomer.1", "4.10.0.isomer.1"))
-    #expect(Registry.versionPrecedes("0.5.0.isomer.9", "0.5.0.isomer.10"))
-    #expect(!Registry.versionPrecedes("4.4.0.isomer.1", "4.4.0.isomer.1"))
-    #expect(!Registry.versionPrecedes("4.4.0.isomer.2", "4.4.0.isomer.1"))
+/// A registry with patched and unpatched versions, in a folder of its own.
+private func registryWithVersions(_ versions: [String: [String]]) throws -> Registry {
+    let root = FileManager.default.temporaryDirectory.appending(path: "registry-\(UUID().uuidString)")
+    for (module, list) in versions {
+        for version in list {
+            let folder = root.appending(path: "modules/\(module)/\(version)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(#"{"url": "https://example.com/\#(module).tar.gz", "integrity": "sha256-x"}"#.utf8)
+                .write(to: folder.appending(path: "source.json"))
+        }
+    }
+    return Registry(root: root)
 }
 
-/// Each module's newest patched version, in module order: what `build` and `publish` take with no version named.
-@Test func newestOfEachModule() {
-    func entry(_ module: String, _ version: String) -> Entry {
-        Entry(module: module, version: version, directory: URL(filePath: "/"), url: "", integrity: "",
-              stripPrefix: "", patchStrip: 0, patches: [])
-    }
-    let newest = Registry.newest([
-        entry("rules_swift", "4.4.0.isomer.1"), entry("rules_swift", "3.6.1.isomer.1"),
-        entry("hermetic_android_toolchains", "0.5.0.isomer.3"), entry("rules_swift", "4.3.0.isomer.2"),
-        entry("hermetic_android_toolchains", "0.5.0.isomer.1"),
+/// publish takes exactly the listed versions: never another patched version, whether or not one is named.
+@Test func publishTakesExactlyTheList() throws {
+    let registry = try registryWithVersions([
+        "rules_swift": ["4.3.0.isomer.2", "4.4.0.isomer.1", "4.4.0"],
+        "hermetic_android_toolchains": ["0.5.0.isomer.2", "0.5.0.isomer.3"],
+        "flatbuffers": ["25.12.19.isomer.1"],
     ])
-    #expect(newest.map(\.description) == ["hermetic_android_toolchains@0.5.0.isomer.3", "rules_swift@4.4.0.isomer.1"])
+    defer { try? FileManager.default.removeItem(at: registry.root) }
+    let list = try ReleaseList(text: """
+        # released
+        rules_swift@4.4.0.isomer.1
+        hermetic_android_toolchains@0.5.0.isomer.3  # the Android toolchains
+
+        """)
+    #expect(try list.entries(in: registry).map(\.description)
+        == ["rules_swift@4.4.0.isomer.1", "hermetic_android_toolchains@0.5.0.isomer.3"])
+    #expect(try list.entries(in: registry, named: ["hermetic_android_toolchains@0.5.0.isomer.3"]).map(\.description)
+        == ["hermetic_android_toolchains@0.5.0.isomer.3"])
+    #expect(throws: Failure.self) { try list.entries(in: registry, named: ["rules_swift@4.3.0.isomer.2"]) }
+    #expect(throws: Failure.self) { try list.entries(in: registry, named: ["flatbuffers@25.12.19.isomer.1"]) }
+    // A listed version the registry lacks, or one that isn't patched, is an error, not skipped.
+    #expect(throws: Failure.self) { try ReleaseList(text: "rules_swift@4.4.0.isomer.9").entries(in: registry) }
+    #expect(throws: Failure.self) { try ReleaseList(text: "rules_swift@4.4.0").entries(in: registry) }
+    #expect(throws: Failure.self) { try ReleaseList(text: "rules_swift 4.4.0.isomer.1") }
+    #expect(throws: Failure.self) { try ReleaseList(text: "rules_swift@4.4.0.isomer.1\nrules_swift@4.4.0.isomer.1") }
+}
+
+/// The repository's own list names patched versions the registry has.
+@Test func repositoryListResolves() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+    let registry = Registry(root: root)
+    let entries = try ReleaseList(in: registry).entries(in: registry)
+    #expect(!entries.isEmpty)
+    #expect(entries.allSatisfy(\.isPatched))
 }

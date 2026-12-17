@@ -135,18 +135,20 @@ swift run --package-path tools/patched_archives patched-archives build rules_swi
 swift run --package-path tools/patched_archives patched-archives publish --dry-run
 ```
 
-`build` and `publish` with no version take each module's newest patched
-version (`--all`: every one), and `build` writes each one's release notes
-beside its archive. Older patched versions stay in the registry for the
-builds that pin them; one is made into an archive only when named. The
-Archives workflow (`.github/workflows/archives.yml`) runs `publish` on every
-commit on main that changes `modules/`: each module's newest patched
-version without a release gets one, so a new entry (`4.4.0.isomer.2`) has
-its archive once it is merged, with nothing else to do. One released before
-is made again and its tar compared with the released one's: a difference
-fails the run. A released archive, like an entry, is never replaced. On a
-pull request the workflow runs the package's tests and makes the same
-archives, so an entry whose
-archive can't be made is found before it merges. With `--draft`, `publish`
-makes each new release a draft, published by hand; its archive's URL
-answers only once it is.
+Only the versions listed in `tools/patched_archives/released.txt` are
+released: the patched versions isomer's own MODULE.bazel pins (today
+rules_swift 4.4.0.isomer.1 and hermetic_android_toolchains 0.5.0.isomer.3).
+`publish` releases nothing else, and naming a version that isn't listed is
+an error. A version is added to the list when isomer moves to it.
+
+`build` with no version makes the listed versions' archives (`--all`: every
+patched version's), and writes each one's release notes beside it. The
+Archives workflow (`.github/workflows/archives.yml`) runs `publish --draft`
+on every commit on main that changes `modules/` or the tool: each listed
+version without a release gets a draft one, published by hand (its
+archive's URL answers only once it is). A version released before is made
+again and its tar compared with the released one's: a difference fails the
+run. A released archive, like an entry, is never replaced. On a pull
+request the workflow runs the package's tests and makes the listed
+versions' archives, so a listed entry whose archive can't be made is found
+before it merges.

@@ -1,0 +1,6 @@
+# The patched versions released as archives (README.md, "Patched versions as archives"), one module@version a line.
+# A version is here when a build of ours that takes its modules by archive_override pins it: the versions isomer's
+# own MODULE.bazel pins. tools/patched_archives' publish releases these and nothing else; a version not here is never
+# released. Add a version when isomer moves to it; a released one stays (its archive is never replaced).
+rules_swift@4.4.0.isomer.1
+hermetic_android_toolchains@0.5.0.isomer.3
