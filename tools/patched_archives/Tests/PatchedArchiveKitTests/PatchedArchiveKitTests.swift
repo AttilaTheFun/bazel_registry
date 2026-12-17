@@ -90,7 +90,7 @@ private func registryWithVersions(_ versions: [String: [String]]) throws -> Regi
     let listed = try list.entries(in: registry).map(\.description)
     #expect(listed == ["rules_swift@4.4.0.isomer.1", "hermetic_android_toolchains@0.5.0.isomer.3"])
     let named = try list.entries(in: registry, named: ["hermetic_android_toolchains@0.5.0.isomer.3"])
-    #expect(named.map(\.description) == ["hermetic_android_toolchains@0.5.0.isomer.3"])
+    #expect(named.map { $0.description } == ["hermetic_android_toolchains@0.5.0.isomer.3"])
     #expect(throws: Failure.self) { try list.entries(in: registry, named: ["rules_swift@4.3.0.isomer.2"]) }
     #expect(throws: Failure.self) { try list.entries(in: registry, named: ["flatbuffers@25.12.19.isomer.1"]) }
     // A listed version the registry lacks, or one that isn't patched, is an error, not skipped.
@@ -106,5 +106,5 @@ private func registryWithVersions(_ versions: [String: [String]]) throws -> Regi
     let registry = Registry(root: root)
     let entries = try ReleaseList(in: registry).entries(in: registry)
     #expect(!entries.isEmpty)
-    #expect(entries.allSatisfy(\.isPatched))
+    #expect(entries.allSatisfy { $0.isPatched })
 }
