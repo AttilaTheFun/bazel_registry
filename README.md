@@ -98,3 +98,50 @@ main) checks every version:
   fork's entry: its patches match their hashes, apply in order, and give
   that MODULE.bazel);
 - `metadata.json` lists it.
+
+## Patched versions as archives
+
+A build may take a patched version (a version like `4.4.0.isomer.1`:
+upstream's source and the entry's patches) without listing this registry:
+each one is also released here as one archive with its patches applied,
+everything under `<module>-<version>/`. A root module takes it by
+`archive_override`, its other modules from the BCR:
+
+```starlark
+bazel_dep(name = "rules_swift", version = "4.4.0.isomer.1")
+archive_override(
+    module_name = "rules_swift",
+    urls = ["https://github.com/AttilaTheFun/bazel_registry/releases/download/rules_swift-4.4.0.isomer.1/rules_swift-4.4.0.isomer.1.tar.gz"],
+    integrity = "sha256-dPA0WG8UZDMMbsKEMSUhZQWvwJjwTc3pgZfKz3Xo4eU=",
+    strip_prefix = "rules_swift-4.4.0.isomer.1",
+)
+```
+
+Each release is tagged `<module>-<version>`, and its notes give the
+archive's integrity and that snippet. A build that keeps its own fork of a
+module can unpack the archive onto upstream's tag as one commit, and pin
+that by `git_override`: the commit's diff is the entry's patches.
+
+The archive's tree is the one Bazel makes from the entry (upstream's
+archive at `strip_prefix`, the patches applied in order), and the archive
+is the same bytes every time it is made: entries sorted by path, times 0,
+owner 0, modes 0644 or 0755 (`gzip -n -9`).
+
+`tools/patched_archives`, a Swift package, makes them:
+
+```
+swift run --package-path tools/patched_archives patched-archives list
+swift run --package-path tools/patched_archives patched-archives build rules_swift@4.4.0.isomer.1 --output archives
+swift run --package-path tools/patched_archives patched-archives publish --dry-run
+```
+
+`build` with no version makes every patched version's archive, and writes
+each one's release notes beside it. The Archives workflow
+(`.github/workflows/archives.yml`) runs `publish` on every commit on main
+that changes `modules/`: every patched version without a release gets one,
+so a new entry (`4.4.0.isomer.2`) has its archive once it is merged, with
+nothing else to do. A version released before is made again and its tar
+compared with the released one's: a difference fails the run. A released
+archive, like an entry, is never replaced. On a pull request the workflow
+runs the package's tests and makes every archive, so an entry whose
+archive can't be made is found before it merges.
