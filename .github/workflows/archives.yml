@@ -6,8 +6,8 @@ name: Archives
 # A pull request that changes modules/ or the tool: the tool's tests, and every patched version's archive made, so
 # an entry whose archive can't be made is found before it merges. Releases nothing.
 #
-# Every commit on main that changes them, or dispatched: each patched version without a release gets a draft one,
-# published by hand (drop --draft to publish directly); each with one has its archive made again and compared with
+# Every commit on main that changes them, or dispatched: each listed patched version without a release gets one,
+# published directly (Logan, 2026-12-17); each with one has its archive made again and compared with
 # the released one, and a difference fails the run. Entries the Releases workflow adds (isomer's own releases, never
 # patched) merge with the workflow's token, which starts no run of this one: they need none.
 #
@@ -50,4 +50,4 @@ jobs:
       - name: Release each patched version's archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: swift run --package-path tools/patched_archives patched-archives publish --draft --repository "$GITHUB_REPOSITORY"
+        run: swift run --package-path tools/patched_archives patched-archives publish --repository "$GITHUB_REPOSITORY"
