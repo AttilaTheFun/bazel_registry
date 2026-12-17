@@ -58,3 +58,25 @@ import Testing
     #expect(try Data(contentsOf: out.appending(path: "m-1.0.isomer.1/MODULE.bazel"))
         == Data("module(name = \"m\")\n".utf8))
 }
+
+@Test func versionOrder() {
+    #expect(Registry.versionPrecedes("4.3.0.isomer.2", "4.4.0.isomer.1"))
+    #expect(Registry.versionPrecedes("4.9.0.isomer.1", "4.10.0.isomer.1"))
+    #expect(Registry.versionPrecedes("0.5.0.isomer.9", "0.5.0.isomer.10"))
+    #expect(!Registry.versionPrecedes("4.4.0.isomer.1", "4.4.0.isomer.1"))
+    #expect(!Registry.versionPrecedes("4.4.0.isomer.2", "4.4.0.isomer.1"))
+}
+
+/// Each module's newest patched version, in module order: what `build` and `publish` take with no version named.
+@Test func newestOfEachModule() {
+    func entry(_ module: String, _ version: String) -> Entry {
+        Entry(module: module, version: version, directory: URL(filePath: "/"), url: "", integrity: "",
+              stripPrefix: "", patchStrip: 0, patches: [])
+    }
+    let newest = Registry.newest([
+        entry("rules_swift", "4.4.0.isomer.1"), entry("rules_swift", "3.6.1.isomer.1"),
+        entry("hermetic_android_toolchains", "0.5.0.isomer.3"), entry("rules_swift", "4.3.0.isomer.2"),
+        entry("hermetic_android_toolchains", "0.5.0.isomer.1"),
+    ])
+    #expect(newest.map(\.description) == ["hermetic_android_toolchains@0.5.0.isomer.3", "rules_swift@4.4.0.isomer.1"])
+}

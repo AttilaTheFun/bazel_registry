@@ -30,9 +30,12 @@ struct RegistryOptions: ParsableArguments {
 
     var registryURL: String { "https://raw.githubusercontent.com/\(repository)/main" }
 
-    /// The patched entries named (`module@version`), or every one.
+    @Flag(help: "With no versions named: every patched version, not only each module's newest.")
+    var all = false
+
+    /// The patched entries named (`module@version`), or each module's newest (every one with --all).
     func entries(_ names: [String]) throws -> [Entry] {
-        if names.isEmpty { return try checkout.patchedEntries() }
+        if names.isEmpty { return try all ? checkout.patchedEntries() : checkout.newestPatchedEntries() }
         return try names.map { name in
             let parts = name.split(separator: "@", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { throw ValidationError("\(name): give module@version") }
@@ -65,7 +68,7 @@ extension PatchedArchives {
         @Option(help: "Where the archives go.")
         var output: String = "archives"
 
-        @Argument(help: "module@version, each; every patched version when none.")
+        @Argument(help: "module@version, each; each module's newest patched version when none.")
         var versions: [String] = []
 
         func run() async throws {
@@ -109,7 +112,7 @@ extension PatchedArchives {
         @Flag(help: "Make each new release a draft, published by hand. Its archive's URL answers once it is.")
         var draft = false
 
-        @Argument(help: "module@version, each; every patched version when none.")
+        @Argument(help: "module@version, each; each module's newest patched version when none.")
         var versions: [String] = []
 
         func run() async throws {

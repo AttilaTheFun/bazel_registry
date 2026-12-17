@@ -83,6 +83,34 @@ public struct Registry: Sendable {
         try entries().filter(\.isPatched)
     }
 
+    /// Each module's newest patched version: the one a build of today takes. Older ones stay in the registry for
+    /// the builds that pinned them, and are made into archives only when named.
+    public func newestPatchedEntries() throws -> [Entry] {
+        Registry.newest(try patchedEntries())
+    }
+
+    /// The newest of each module's entries, in module order.
+    public static func newest(_ entries: [Entry]) -> [Entry] {
+        var newest: [String: Entry] = [:]
+        for entry in entries {
+            if let kept = newest[entry.module], !versionPrecedes(kept.version, entry.version) { continue }
+            newest[entry.module] = entry
+        }
+        return newest.keys.sorted().map { newest[$0]! }
+    }
+
+    /// Whether version `a` comes before `b`: dot-separated parts compared in turn, as numbers where both are
+    /// (`4.10.0` after `4.9.0`, `.isomer.10` after `.isomer.9`), else as text; a version that is a prefix of the
+    /// other comes first.
+    public static func versionPrecedes(_ a: String, _ b: String) -> Bool {
+        let left = a.split(separator: "."), right = b.split(separator: ".")
+        for (x, y) in zip(left, right) where x != y {
+            if let m = Int(x), let n = Int(y) { return m < n }
+            return x < y
+        }
+        return left.count < right.count
+    }
+
     public func entry(module: String, version: String) throws -> Entry {
         let directory = root.appending(path: "modules").appending(path: module).appending(path: version)
         let sourceFile = directory.appending(path: "source.json")

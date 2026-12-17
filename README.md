@@ -135,15 +135,18 @@ swift run --package-path tools/patched_archives patched-archives build rules_swi
 swift run --package-path tools/patched_archives patched-archives publish --dry-run
 ```
 
-`build` with no version makes every patched version's archive, and writes
-each one's release notes beside it. The Archives workflow
-(`.github/workflows/archives.yml`) runs `publish` on every commit on main
-that changes `modules/`: every patched version without a release gets one,
-so a new entry (`4.4.0.isomer.2`) has its archive once it is merged, with
-nothing else to do. A version released before is made again and its tar
-compared with the released one's: a difference fails the run. A released
-archive, like an entry, is never replaced. On a pull request the workflow
-runs the package's tests and makes every archive, so an entry whose
+`build` and `publish` with no version take each module's newest patched
+version (`--all`: every one), and `build` writes each one's release notes
+beside its archive. Older patched versions stay in the registry for the
+builds that pin them; one is made into an archive only when named. The
+Archives workflow (`.github/workflows/archives.yml`) runs `publish` on every
+commit on main that changes `modules/`: each module's newest patched
+version without a release gets one, so a new entry (`4.4.0.isomer.2`) has
+its archive once it is merged, with nothing else to do. One released before
+is made again and its tar compared with the released one's: a difference
+fails the run. A released archive, like an entry, is never replaced. On a
+pull request the workflow runs the package's tests and makes the same
+archives, so an entry whose
 archive can't be made is found before it merges. With `--draft`, `publish`
 makes each new release a draft, published by hand; its archive's URL
 answers only once it is.
