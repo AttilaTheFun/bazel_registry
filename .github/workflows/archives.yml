@@ -1,0 +1,53 @@
+name: Archives
+# Each patched version in the registry (a version like 4.4.0.isomer.1) as one archive with its patches applied,
+# released here, tagged <module>-<version>, for a build that takes the module by archive_override without listing
+# this registry (README.md, "Patched versions as archives"). tools/patched_archives makes them.
+#
+# A pull request that changes modules/ or the tool: the tool's tests, and every patched version's archive made, so
+# an entry whose archive can't be made is found before it merges. Releases nothing.
+#
+# Every commit on main that changes them, or dispatched: each patched version without a release gets a draft one,
+# published by hand (drop --draft to publish directly); each with one has its archive made again and compared with
+# the released one, and a difference fails the run. Entries the Releases workflow adds (isomer's own releases, never
+# patched) merge with the workflow's token, which starts no run of this one: they need none.
+#
+# Both jobs run on Nimbus' `ci` runner. A fork's pull request runs nothing: it never reaches a Nimbus runner.
+on:
+  pull_request:
+    paths: ["modules/**", "tools/patched_archives/**", ".github/workflows/archives.yml"]
+  push:
+    branches: [main]
+    paths: ["modules/**", "tools/patched_archives/**", ".github/workflows/archives.yml"]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('archives-pr-{0}', github.event.pull_request.number) || 'archives-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: swift --version && patch --version | head -1 && gzip --version | head -1
+      - run: swift test --package-path tools/patched_archives
+      - run: swift run --package-path tools/patched_archives patched-archives build --output "$RUNNER_TEMP/archives"
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: swift --version && patch --version | head -1 && gzip --version | head -1
+      - name: Release each patched version's archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: swift run --package-path tools/patched_archives patched-archives publish --draft --repository "$GITHUB_REPOSITORY"
