@@ -144,4 +144,6 @@ nothing else to do. A version released before is made again and its tar
 compared with the released one's: a difference fails the run. A released
 archive, like an entry, is never replaced. On a pull request the workflow
 runs the package's tests and makes every archive, so an entry whose
-archive can't be made is found before it merges.
+archive can't be made is found before it merges. With `--draft`, `publish`
+makes each new release a draft, published by hand; its archive's URL
+answers only once it is.

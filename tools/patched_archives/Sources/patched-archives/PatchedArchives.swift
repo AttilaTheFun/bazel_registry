@@ -106,6 +106,9 @@ extension PatchedArchives {
         @Flag(help: "Say what would be released; release nothing.")
         var dryRun = false
 
+        @Flag(help: "Make each new release a draft, published by hand. Its archive's URL answers once it is.")
+        var draft = false
+
         @Argument(help: "module@version, each; every patched version when none.")
         var versions: [String] = []
 
@@ -164,8 +167,8 @@ extension PatchedArchives {
             try Command.run(
                 ["gh", "release", "create", entry.stem, archive.file.path, "--repo", options.repository,
                  "--target", commit, "--title", "\(entry.module) \(entry.version)", "--notes-file", notes.path,
-                 "--latest=false"])
-            print("\(entry): released \(entry.fileName), \(archive.integrity)")
+                 "--latest=false"] + (draft ? ["--draft"] : []))
+            print("\(entry): \(draft ? "drafted" : "released") \(entry.fileName), \(archive.integrity)")
         }
     }
 }
