@@ -33,13 +33,12 @@ struct RegistryOptions: ParsableArguments {
     /// The patched entries named (`module@version`), or every one.
     func entries(_ names: [String]) throws -> [Entry] {
         if names.isEmpty { return try checkout.patchedEntries() }
-        return try names.map { name in
-            let parts = name.split(separator: "@", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { throw ValidationError("\(name): give module@version") }
-            let entry = try checkout.entry(module: parts[0], version: parts[1])
-            guard entry.isPatched else { throw ValidationError("\(name) isn't a patched version") }
-            return entry
-        }
+        return try names.map { try checkout.patchedEntry($0) }
+    }
+
+    /// The entries to release: those in released.txt, or those named, each of which must be in it.
+    func listed(_ names: [String]) throws -> [Entry] {
+        try ReleaseList(in: checkout).entries(in: checkout, named: names)
     }
 }
 
@@ -65,13 +64,16 @@ extension PatchedArchives {
         @Option(help: "Where the archives go.")
         var output: String = "archives"
 
-        @Argument(help: "module@version, each; every patched version when none.")
+        @Flag(help: "With no versions named: every patched version, not only those in released.txt.")
+        var all = false
+
+        @Argument(help: "module@version, each; those in released.txt when none.")
         var versions: [String] = []
 
         func run() async throws {
             let folder = URL(filePath: output).standardizedFileURL
             var problems: [String] = []
-            for entry in try options.entries(versions) {
+            for entry in try (all || !versions.isEmpty ? options.entries(versions) : options.listed([])) {
                 do {
                     let archive = try await ArchiveBuilder().build(entry, into: folder)
                     let url = options.url(of: entry)
@@ -90,8 +92,9 @@ extension PatchedArchives {
 
     struct Publish: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Release each patched version's archive that has none yet; check the ones that have.",
+            abstract: "Release each listed version's archive that has none yet; check the ones that have.",
             discussion: """
+                Only the versions in tools/patched_archives/released.txt: naming one that isn't there is an error. \
                 With `gh`, authenticated for the repository (GH_TOKEN). A version with a release has its asset \
                 downloaded and unpacked, and its tar compared with the one made again: a difference is an error. \
                 A version without one is made and released, tagged <module>-<version> at --target, not marked as \
@@ -109,7 +112,7 @@ extension PatchedArchives {
         @Flag(help: "Make each new release a draft, published by hand. Its archive's URL answers once it is.")
         var draft = false
 
-        @Argument(help: "module@version, each; every patched version when none.")
+        @Argument(help: "module@version, each, and each in released.txt; every one in it when none.")
         var versions: [String] = []
 
         func run() async throws {
@@ -119,7 +122,7 @@ extension PatchedArchives {
             defer { try? fileManager.removeItem(at: scratch) }
             let commit = target ?? ProcessInfo.processInfo.environment["GITHUB_SHA"]
             var problems: [String] = []
-            for entry in try options.entries(versions) {
+            for entry in try options.listed(versions) {
                 do {
                     try await publish(entry, in: scratch.appending(path: entry.stem), commit: commit)
                 } catch {
