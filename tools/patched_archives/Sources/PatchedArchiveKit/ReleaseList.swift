@@ -45,7 +45,7 @@ public struct ReleaseList: Sendable, Equatable {
         for name in named where !names.contains(name) {
             throw Failure("\(name) isn't in \(ReleaseList.path): only the versions listed there are released")
         }
-        return try (named.isEmpty ? names : named).map { try registry.patchedEntry(name) }
+        return try (named.isEmpty ? names : named).map { try registry.patchedEntry($0) }
     }
 }
 
