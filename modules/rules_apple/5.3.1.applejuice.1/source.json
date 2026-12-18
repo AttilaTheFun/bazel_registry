@@ -1,0 +1,10 @@
+{
+    "url": "https://github.com/bazelbuild/rules_apple/archive/refs/tags/5.3.1.tar.gz",
+    "integrity": "sha256-QXbnRAWbqN2g2GCYnqEc5FFBlw/w17OMZm5oM8nB70w=",
+    "strip_prefix": "rules_apple-5.3.1",
+    "patches": {
+        "rules_apple_on_linux.patch": "sha256-W23zIkgXKII4cGjD6UTFend9agoQwPddA7SJNtX+Cec=",
+        "module_dot_bazel.patch": "sha256-l2YUq7TYfK1hXc5MgQjPHUZ32e0KTeLvVuzGOqWOElU="
+    },
+    "patch_strip": 1
+}
