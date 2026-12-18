@@ -1,0 +1,27 @@
+rules_swift 4.x's worker on a Linux execution platform with rules_applejuice's toolchains: a tool named without a
+path (the Xcode toolchain's swiftc, where a Mac's worker runs /usr/bin/xcrun swiftc) is found on PATH, where
+rules_applejuice's forwarder runs Xcode's own.
+
+diff --git a/tools/common/process.cc b/tools/common/process.cc
+index 2ec8f21..f06a889 100644
+--- a/tools/common/process.cc
++++ b/tools/common/process.cc
+@@ -398,9 +398,16 @@ int RunSubProcess(const std::vector<std::string>& args,
+   }
+ 
+   pid_t pid;
++  // A tool named without a path (the Xcode toolchain's `swiftc`, where a Mac's
++  // worker runs `/usr/bin/xcrun swiftc`) is found on PATH, as a shell would.
+   int status =
+-      posix_spawn(&pid, args[0].c_str(), redirector->PosixSpawnFileActions(),
+-                  nullptr, exec_argv.data(), envp);
++      args[0].find('/') == std::string::npos
++          ? posix_spawnp(&pid, args[0].c_str(),
++                         redirector->PosixSpawnFileActions(), nullptr,
++                         exec_argv.data(), envp)
++          : posix_spawn(&pid, args[0].c_str(),
++                        redirector->PosixSpawnFileActions(), nullptr,
++                        exec_argv.data(), envp);
+   redirector->ConsumeAllSubprocessOutput(stderr_stream);
+ 
+   for (char* arg : exec_argv) {
