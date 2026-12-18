@@ -1,0 +1,17 @@
+"""rules_applejuice: Xcode's own tools as Bazel toolchains on arm64 Linux (docs/design.md)."""
+
+module(
+    name = "rules_applejuice",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "apple_support", version = "2.11.0")
+bazel_dep(name = "rules_cc", version = "0.2.26")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "rules_swift", version = "4.2.2")
+
+# rules_swift's SDK modules: a stub on Linux, as on any host without Xcode (its explicit system modules, off by
+# default); the Xcode toolchain names it as rules_swift's own does
+system_sdk = use_extension("@rules_swift//swift:extensions.bzl", "system_sdk")
+use_repo(system_sdk, "system_sdk")
