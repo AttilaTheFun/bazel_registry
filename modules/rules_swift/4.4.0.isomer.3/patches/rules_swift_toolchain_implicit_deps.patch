@@ -1,0 +1,419 @@
+diff --git a/swift/extensions.bzl b/swift/extensions.bzl
+index 28fbd7aa..b09907d6 100644
+--- a/swift/extensions.bzl
++++ b/swift/extensions.bzl
+@@ -73,6 +73,7 @@ def _setup_android_sdk(*, tag, toolchain_name, swift_version, platforms, swift_s
+         repository_name = "{}_android_sdk_{}".format(toolchain_name, platform)
+         swift_android_sdk_repository(
+             name = repository_name,
++            implicit_deps = [str(label) for label in tag.implicit_deps],
+             paired_swiftc = "@{}_{}//:usr/bin/swiftc".format(toolchain_name, platform),
+             sha256 = sha256,
+             swift_version = swift_version,
+@@ -246,6 +247,17 @@ def _standalone_toolchain_impl(module_ctx):
+ 
+ _android_sdk = tag_class(
+     attrs = {
++        "implicit_deps": attr.label_list(
++            doc = """\
++Libraries added to every Swift target built for Android as implicit
++dependencies, as an SDK's libraries are (`swift_toolchain`'s `implicit_deps`):
++a library may import their modules without naming them in its `deps`. A target
++with the `swift.no_toolchain_implicit_deps` feature enabled doesn't receive
++them. Swift libraries among them must be built in a configuration in which
++these are empty, or their dependency on the toolchain is a cycle
++(`swift_toolchain`'s `implicit_deps`).
++""",
++        ),
+         "sha256": attr.string(
+             doc = """\
+ The expected SHA-256 of the SDK artifact bundle. May be omitted for Swift
+diff --git a/swift/internal/extensions/androidsdk.BUILD b/swift/internal/extensions/androidsdk.BUILD
+index b7f4c819..d070dd02 100644
+--- a/swift/internal/extensions/androidsdk.BUILD
++++ b/swift/internal/extensions/androidsdk.BUILD
+@@ -38,6 +38,7 @@ swift_tools(
+         copts = [
+             "-Xwrapped-swift=-resource-dir=" + _RESOURCE_DIRS[arch],
+         ],
++        implicit_deps = {implicit_deps},
+         features = [
+             "swift.lld_gc_workaround",
+             "swift.module_map_no_private_headers",
+diff --git a/swift/internal/extensions/swift_sdks.bzl b/swift/internal/extensions/swift_sdks.bzl
+index 19d09dcb..f365d780 100644
+--- a/swift/internal/extensions/swift_sdks.bzl
++++ b/swift/internal/extensions/swift_sdks.bzl
+@@ -113,6 +113,7 @@ def _swift_android_sdk_impl(repository_ctx):
+         substitutions = {
+             "{bundle_dir}": bundle_dir,
+             "{cxx_dir}": repo_root + "/cxx",
++            "{implicit_deps}": repr(repository_ctx.attr.implicit_deps),
+             "{lib_dir}": "{}/{}/swift-resources/usr/lib".format(repo_root, sdk_dir_relative),
+             "{minimum_api}": minimum_api,
+             "{swift_version}": repository_ctx.attr.swift_version,
+@@ -125,6 +126,12 @@ def _swift_android_sdk_impl(repository_ctx):
+ 
+ swift_android_sdk_repository = repository_rule(
+     attrs = _common_attrs() | {
++        "implicit_deps": attr.string_list(
++            doc = """\
++Labels of the libraries the SDK's toolchains add to every Swift target as
++implicit dependencies (`swift_toolchain`'s `implicit_deps`).
++""",
++        ),
+         "paired_swiftc": attr.label(
+             doc = """\
+ The `swiftc` of the standalone toolchain this SDK is paired with, used to locate
+diff --git a/swift/internal/feature_names.bzl b/swift/internal/feature_names.bzl
+index d4907a47..3aa078d3 100644
+--- a/swift/internal/feature_names.bzl
++++ b/swift/internal/feature_names.bzl
+@@ -43,6 +43,14 @@ SWIFT_FEATURE_ENABLE_V6 = "swift.enable_v6"
+ # toolchain itself.
+ SWIFT_FEATURE_NO_IMPLICIT_DEPS = "swift.no_implicit_deps"
+ 
++# If enabled, the targets in the toolchain's `implicit_deps` attribute are not
++# added to the target's compilation and linking, while the rest of the
++# toolchain's implicit dependencies (its runtime's linker flags, its system
++# modules) still are. This is meant for the libraries that the toolchain's
++# `implicit_deps` are built from (an SDK's libraries built from source), so that
++# they don't implicitly depend on one another.
++SWIFT_FEATURE_NO_TOOLCHAIN_IMPLICIT_DEPS = "swift.no_toolchain_implicit_deps"
++
+ # If True, transitive C headers will be always be passed as inputs to Swift
+ # compilation actions, even when building with explicit modules.
+ SWIFT_FEATURE_HEADERS_ALWAYS_ACTION_INPUTS = "swift.headers_always_action_inputs"
+diff --git a/swift/internal/utils.bzl b/swift/internal/utils.bzl
+index 591006a7..90724f4e 100644
+--- a/swift/internal/utils.bzl
++++ b/swift/internal/utils.bzl
+@@ -24,6 +24,7 @@ load(
+     "SWIFT_FEATURE_ADD_DEFAULT_PRECOMPILED_MODULES",
+     "SWIFT_FEATURE_EMIT_C_MODULE",
+     "SWIFT_FEATURE_NO_IMPLICIT_DEPS",
++    "SWIFT_FEATURE_NO_TOOLCHAIN_IMPLICIT_DEPS",
+     "SWIFT_FEATURE_STATIC_STDLIB",
+     "SWIFT_FEATURE_USE_C_MODULES",
+ )
+@@ -452,6 +453,25 @@ def include_developer_search_paths(attr):
+         False,
+     )
+ 
++def toolchain_implicit_deps_providers(*, no_toolchain_implicit_deps, swift_toolchain):
++    """Returns the toolchain's implicit dependencies' providers for a target.
++
++    Args:
++        no_toolchain_implicit_deps: Whether the target has the
++            `swift.no_toolchain_implicit_deps` feature enabled, in which case
++            the targets of the toolchain's `implicit_deps` attribute are left
++            out.
++        swift_toolchain: The `SwiftToolchainInfo` provider of the toolchain.
++
++    Returns:
++        A `struct` in the shape of `SwiftToolchainInfo.implicit_deps_providers`.
++    """
++    if no_toolchain_implicit_deps:
++        base = getattr(swift_toolchain, "base_implicit_deps_providers", None)
++        if base:
++            return base
++    return swift_toolchain.implicit_deps_providers
++
+ def get_swift_implicit_deps(
+         *,
+         feature_configuration,
+@@ -481,8 +501,15 @@ def get_swift_implicit_deps(
+         feature_configuration = feature_configuration,
+         swift_toolchain = swift_toolchain,
+     )
++    implicit_deps_providers = toolchain_implicit_deps_providers(
++        no_toolchain_implicit_deps = is_feature_enabled(
++            feature_configuration = feature_configuration,
++            feature_name = SWIFT_FEATURE_NO_TOOLCHAIN_IMPLICIT_DEPS,
++        ),
++        swift_toolchain = swift_toolchain,
++    )
+     cc_infos = (
+-        swift_toolchain.implicit_deps_providers.cc_infos +
++        implicit_deps_providers.cc_infos +
+         system_modules.cc_infos
+     )
+     if include_runtime:
+@@ -506,7 +533,7 @@ def get_swift_implicit_deps(
+             cc_infos = cc_infos + [runtime_cc_info]
+ 
+     return (
+-        swift_toolchain.implicit_deps_providers.swift_infos +
++        implicit_deps_providers.swift_infos +
+         system_modules.swift_infos,
+         cc_infos,
+     )
+diff --git a/swift/providers.bzl b/swift/providers.bzl
+index 2263d468..01dc70ad 100644
+--- a/swift/providers.bzl
++++ b/swift/providers.bzl
+@@ -424,6 +424,16 @@ linking target (but not to precompiled explicit C/Objective-C modules):
+ 
+ For ease of use, this field is never `None`; it will always be a valid `struct`
+ containing the fields described above, even if those lists are empty.
++""",
++        "base_implicit_deps_providers": """\
++A `struct` in the same shape as `implicit_deps_providers`, holding the
++providers of `implicit_deps_providers` that don't come from the toolchain's
++`implicit_deps` attribute (the runtime's linker flags, say): what a target with
++the `swift.no_toolchain_implicit_deps` feature enabled receives instead of
++`implicit_deps_providers`.
++
++This field may be `None` for toolchains that predate it, in which case
++`implicit_deps_providers` is used.
+ """,
+         "implicit_system_modules": """\
+ A `struct` with in the same shape as `system_modules` for the system modules
+diff --git a/swift/swift_library_group.bzl b/swift/swift_library_group.bzl
+index 2a51e1ed..5e1d804a 100644
+--- a/swift/swift_library_group.bzl
++++ b/swift/swift_library_group.bzl
+@@ -22,6 +22,7 @@ load(
+     "//swift/internal:feature_names.bzl",
+     "SWIFT_FEATURE_LAYERING_CHECK_FOR_C_DEPS",
+     "SWIFT_FEATURE_LAYERING_CHECK_SWIFT",
++    "SWIFT_FEATURE_NO_TOOLCHAIN_IMPLICIT_DEPS",
+ )
+ load(
+     "//swift/internal:features.bzl",
+@@ -33,23 +34,21 @@ load(
+     "find_all_toolchains",
+     "use_all_toolchains",
+ )
+-load("//swift/internal:utils.bzl", "get_providers")
++load(
++    "//swift/internal:utils.bzl",
++    "get_providers",
++    "toolchain_implicit_deps_providers",
++)
+ load(":providers.bzl", "SwiftInfo")
+ load(":swift_clang_module_aspect.bzl", "swift_clang_module_aspect")
+ 
+-def _swift_info(ctx, toolchains, deps):
++def _swift_info(feature_configuration, implicit_deps_providers, deps):
+     # Re-exporting every dep SwiftInfo as *direct* (upstream b054a972) is only
+     # needed so the Swift layering check can see through the group.
+     # `_swift_info_init` materializes each direct provider's `direct_modules`
+     # into a fresh per-node list, so chains of groups snowball analysis time
+     # and memory at monorepo scale. Keep the direct pass-through only where a
+     # layering-check feature can consume it.
+-    feature_configuration = configure_features(
+-        ctx = ctx,
+-        swift_toolchain = toolchains.swift,
+-        requested_features = ctx.features,
+-        unsupported_features = ctx.disabled_features,
+-    )
+     if is_feature_enabled(
+         feature_configuration = feature_configuration,
+         feature_name = SWIFT_FEATURE_LAYERING_CHECK_SWIFT,
+@@ -59,11 +58,11 @@ def _swift_info(ctx, toolchains, deps):
+     ):
+         return SwiftInfo(
+             direct_swift_infos = get_providers(deps, SwiftInfo),
+-            swift_infos = toolchains.swift.implicit_deps_providers.swift_infos,
++            swift_infos = implicit_deps_providers.swift_infos,
+         )
+     return SwiftInfo(
+         swift_infos = (get_providers(deps, SwiftInfo) +
+-                       toolchains.swift.implicit_deps_providers.swift_infos),
++                       implicit_deps_providers.swift_infos),
+     )
+ 
+ def _swift_library_group_impl(ctx):
+@@ -71,17 +70,31 @@ def _swift_library_group_impl(ctx):
+ 
+     deps = ctx.attr.deps
+ 
++    feature_configuration = configure_features(
++        ctx = ctx,
++        swift_toolchain = toolchains.swift,
++        requested_features = ctx.features,
++        unsupported_features = ctx.disabled_features,
++    )
++    implicit_deps_providers = toolchain_implicit_deps_providers(
++        no_toolchain_implicit_deps = is_feature_enabled(
++            feature_configuration = feature_configuration,
++            feature_name = SWIFT_FEATURE_NO_TOOLCHAIN_IMPLICIT_DEPS,
++        ),
++        swift_toolchain = toolchains.swift,
++    )
++
+     return [
+         DefaultInfo(),
+         cc_common.merge_cc_infos(
+             cc_infos = ([dep[CcInfo] for dep in deps if CcInfo in dep] +
+-                        toolchains.swift.implicit_deps_providers.cc_infos),
++                        implicit_deps_providers.cc_infos),
+         ),
+         coverage_common.instrumented_files_info(
+             ctx,
+             dependency_attributes = ["deps"],
+         ),
+-        _swift_info(ctx, toolchains, deps),
++        _swift_info(feature_configuration, implicit_deps_providers, deps),
+         # Propagate an `ObjcInfo` provider with linking info about the
+         # library so that linking with Apple Starlark APIs/rules works
+         # correctly.
+diff --git a/swift/toolchains/swift_toolchain.bzl b/swift/toolchains/swift_toolchain.bzl
+index d171bcbe..809d1c1e 100644
+--- a/swift/toolchains/swift_toolchain.bzl
++++ b/swift/toolchains/swift_toolchain.bzl
+@@ -29,6 +29,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load(
+     "//swift:providers.bzl",
+     "SwiftFeatureAllowlistInfo",
++    "SwiftInfo",
+     "SwiftPackageConfigurationInfo",
+     "SwiftToolchainInfo",
+     "SwiftToolsInfo",
+@@ -944,6 +945,10 @@ def _swift_toolchain_impl(ctx):
+             ctx.attr._module_mapping[SwiftModuleAliasesInfo].aliases
+         ),
+         implicit_deps_providers = collect_implicit_deps_providers(
++            ctx.attr.implicit_deps,
++            additional_cc_infos = [swift_linkopts_cc_info] if swift_linkopts_cc_info else [],
++        ),
++        base_implicit_deps_providers = collect_implicit_deps_providers(
+             [],
+             additional_cc_infos = [swift_linkopts_cc_info] if swift_linkopts_cc_info else [],
+         ),
+@@ -1043,6 +1048,24 @@ requesting or disabling features.
+ """,
+                 providers = [[SwiftFeatureAllowlistInfo]],
+             ),
++            "implicit_deps": attr.label_list(
++                doc = """\
++A list of labels to library targets that should be unconditionally added as
++implicit dependencies of any Swift compilation or linking target built with
++this toolchain, as the libraries of an SDK are: a library may then import their
++modules without naming them in its `deps`.
++
++A target with the `swift.no_toolchain_implicit_deps` feature enabled doesn't
++receive them. If they are Swift libraries built with this toolchain, they must
++be built in a configuration in which this attribute is empty (a transition on
++their way from this attribute, and a `select` here), or their dependency on
++this toolchain is a cycle.
++""",
++                providers = [
++                    [CcInfo],
++                    [SwiftInfo],
++                ],
++            ),
+             "linker_inputs": attr.label_list(
+                 allow_files = True,
+                 doc = """\
+diff --git a/swift/toolchains/xcode_swift_toolchain.bzl b/swift/toolchains/xcode_swift_toolchain.bzl
+index 989d8c38..b0a071e4 100644
+--- a/swift/toolchains/xcode_swift_toolchain.bzl
++++ b/swift/toolchains/xcode_swift_toolchain.bzl
+@@ -1003,6 +1003,10 @@ def _xcode_swift_toolchain_impl(ctx):
+             ctx.attr.implicit_deps + ctx.attr.clang_implicit_deps,
+             additional_cc_infos = [swift_linkopts_cc_info],
+         ),
++        base_implicit_deps_providers = collect_implicit_deps_providers(
++            ctx.attr.clang_implicit_deps,
++            additional_cc_infos = [swift_linkopts_cc_info],
++        ),
+         module_aliases = (
+             ctx.attr._module_mapping[SwiftModuleAliasesInfo].aliases
+         ),
+diff --git a/test/fixtures/toolchains/BUILD b/test/fixtures/toolchains/BUILD
+index c3e16175..0f7d1e26 100644
+--- a/test/fixtures/toolchains/BUILD
++++ b/test/fixtures/toolchains/BUILD
+@@ -2,6 +2,7 @@ load(
+     "//swift/toolchains:swift_toolchain.bzl",
+     "swift_toolchain",
+ )
++load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("//test/fixtures:common.bzl", "FIXTURE_TAGS", "forward_swift_toolchain_info")
+ 
+ exports_files(["fake_swift_driver.sh"])
+@@ -23,6 +24,32 @@ toolchain(
+     toolchain_type = "//toolchains:toolchain_type",
+ )
+ 
++# A library the toolchain below adds to every Swift target, as an SDK's
++# libraries are. Its define shows up in the compile's command line.
++cc_library(
++    name = "toolchain_implicit_dep",
++    defines = ["TOOLCHAIN_IMPLICIT_DEP"],
++    tags = FIXTURE_TAGS,
++)
++
++swift_toolchain(
++    name = "_toolchain_macos_arm64_with_implicit_deps",
++    arch = "arm64",
++    implicit_deps = [":toolchain_implicit_dep"],
++    os = "macos",
++    parsed_version = "6.3",
++    root = ".",
++    sdkroot = "testpath",
++    version_file = ".swift_version",
++    visibility = ["//test:__subpackages__"],
++)
++
++toolchain(
++    name = "toolchain_macos_arm64_with_implicit_deps",
++    toolchain = ":_toolchain_macos_arm64_with_implicit_deps",
++    toolchain_type = "//toolchains:toolchain_type",
++)
++
+ swift_toolchain(
+     name = "_toolchain_windows_x86_64_with_sdkroot",
+     arch = "x86_64",
+diff --git a/test/swift_toolchain_tests.bzl b/test/swift_toolchain_tests.bzl
+index de247fe2..a4fc103d 100644
+--- a/test/swift_toolchain_tests.bzl
++++ b/test/swift_toolchain_tests.bzl
+@@ -18,6 +18,19 @@ toolchain_windows_x86_64_with_sdkroot_test = make_action_command_line_test_rule(
+     },
+ )
+ 
++toolchain_with_implicit_deps_test = make_action_command_line_test_rule(
++    config_settings = {
++        "//command_line_option:extra_toolchains": ["//test/fixtures/toolchains:toolchain_macos_arm64_with_implicit_deps"],
++    },
++)
++
++toolchain_with_implicit_deps_opted_out_test = make_action_command_line_test_rule(
++    config_settings = {
++        "//command_line_option:extra_toolchains": ["//test/fixtures/toolchains:toolchain_macos_arm64_with_implicit_deps"],
++        "//command_line_option:features": ["swift.no_toolchain_implicit_deps"],
++    },
++)
++
+ def swift_toolchain_test_suite(name, tags = []):
+     """Test suite for swift_toolchain's provider.
+ 
+@@ -46,6 +59,25 @@ def swift_toolchain_test_suite(name, tags = []):
+         target_under_test = "//test/fixtures/basic:first",
+     )
+ 
++    # The toolchain's implicit_deps reach every Swift compile...
++    toolchain_with_implicit_deps_test(
++        name = "{}_implicit_deps".format(name),
++        expected_argv = ["-Xcc -DTOOLCHAIN_IMPLICIT_DEP"],
++        mnemonic = "SwiftCompile",
++        tags = all_tags,
++        target_under_test = "//test/fixtures/basic:first",
++    )
++
++    # ...except a target's with swift.no_toolchain_implicit_deps.
++    toolchain_with_implicit_deps_opted_out_test(
++        name = "{}_no_toolchain_implicit_deps".format(name),
++        expected_argv = ["-target"],
++        mnemonic = "SwiftCompile",
++        not_expected_argv = ["-Xcc -DTOOLCHAIN_IMPLICIT_DEP"],
++        tags = all_tags,
++        target_under_test = "//test/fixtures/basic:first",
++    )
++
+     action_command_line_test(
+         name = "{}_linux_sdk_from_cc_sysroot".format(name),
+         expected_argv = ["-sdk", "swift_ubuntu22.04_amd64_sysroot"],
