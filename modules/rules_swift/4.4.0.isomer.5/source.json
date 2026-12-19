@@ -1,0 +1,15 @@
+{
+    "url": "https://github.com/bazelbuild/rules_swift/archive/refs/tags/4.4.0.tar.gz",
+    "integrity": "sha256-HzhCIMH2ghOBeVT9fC6QCBxQXQb1SNJqIGWVu6AaBtE=",
+    "strip_prefix": "rules_swift-4.4.0",
+    "patches": {
+        "rules_swift_1860_wasm_threads_sdk.patch": "sha256-pEIa/4bBToBYzjsRicZhAEOZL9k9kkLlIhRu2MBNRZ0=",
+        "rules_swift_1990_wasm_threads_beside.patch": "sha256-8GN0E/FNhfDCrLaCJmWliCUgXw2Uo+jm8+pV8FidUsg=",
+        "rules_swift_1995_android_cxx_interop.patch": "sha256-br/9qn+UdIJVn75ch5sTcaTcKKjDxFwfxVHKZSkCyek=",
+        "rules_swift_toolchain_implicit_deps.patch": "sha256-MmW9aymWiA5WnxGzUcOM1sr7Qm3ju1ibbMkKkmVKXHM=",
+        "rules_swift_spawn_on_path.patch": "sha256-lqA6Aa6SF31YEI+gyX1tTY2clV837T0mLkRxbQv70As=",
+        "rules_swift_toolchain_cross_import_overlays.patch": "sha256-3qu1h7GMSJ7AD0z0S7lbrmhJRt/C/z2p4oczjK+pDuM=",
+        "module_dot_bazel.patch": "sha256-2Z8O0D/1sRlBUdZCuz8A3LiRrEg4GPo6w6TcbvzKrv0="
+    },
+    "patch_strip": 1
+}
