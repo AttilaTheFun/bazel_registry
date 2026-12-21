@@ -1,0 +1,10 @@
+{
+    "url": "https://github.com/apple-cross-toolchain/rules_applecross/archive/5417b68632c35f6cdfa28ad6b4e3360de4343971.tar.gz",
+    "integrity": "sha256-YYyFBheS3KZpIjnS92zjcRSj0ys8VLfo3DPDm7hUjgc=",
+    "strip_prefix": "rules_applecross-5417b68632c35f6cdfa28ad6b4e3360de4343971",
+    "patches": {
+        "rules_applecross_preset_deps.7.patch": "sha256-xv9j2emkjYuFV7M/TSR15vNnkiENUbFmzXL+MS6khfc=",
+        "module_dot_bazel.patch": "sha256-FWC9LpLIXLt6ZnbKJVX5A99sC5gIo9uQPZlVVZ7zDDA="
+    },
+    "patch_strip": 1
+}
