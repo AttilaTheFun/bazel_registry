@@ -18,7 +18,7 @@ leave the older out); --tag adds that one release, of any age.
 GH_TOKEN (else GITHUB_TOKEN), when set, authenticates the API's requests.
 Under GitHub Actions, when anything was added, it writes `title` (e.g.
 "isomer 0.40.2") and `branch` (releases/isomer-0.40.2) to GITHUB_OUTPUT,
-for the Releases workflow's pull request. Then run tools/check_registry.py,
+for the release workflow's pull request. Then run tools/check_registry.py,
 as CI does. Standard library only.
 """
 
