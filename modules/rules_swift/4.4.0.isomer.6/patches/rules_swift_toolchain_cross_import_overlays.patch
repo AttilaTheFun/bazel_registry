@@ -1,0 +1,311 @@
+diff --git a/swift/extensions.bzl b/swift/extensions.bzl
+index 9fd7946..faff29b 100644
+--- a/swift/extensions.bzl
++++ b/swift/extensions.bzl
+@@ -74,6 +74,7 @@ def _setup_android_sdk(*, tag, toolchain_name, swift_version, platforms, swift_s
+         swift_android_sdk_repository(
+             name = repository_name,
+             implicit_deps = [str(label) for label in tag.implicit_deps],
++            cross_import_overlays = [str(label) for label in tag.cross_import_overlays],
+             paired_swiftc = "@{}_{}//:usr/bin/swiftc".format(toolchain_name, platform),
+             sha256 = sha256,
+             swift_version = swift_version,
+@@ -129,6 +130,7 @@ def _setup_wasm_sdk(*, tag, toolchain_name, swift_version, platforms, swift_sdk_
+         swift_wasm_sdk_repository(
+             name = repository_name,
+             implicit_deps = [str(label) for label in tag.implicit_deps],
++            cross_import_overlays = [str(label) for label in tag.cross_import_overlays],
+             sha256 = sha256,
+             swift_version = swift_version,
+             threads = threads,
+@@ -210,6 +212,7 @@ def _standalone_toolchain_impl(module_ctx):
+         for platform, sha256 in toolchain_releases:
+             repository_name = toolchain.name + "_{}".format(platform)
+             standalone_toolchain(
++                cross_import_overlays = [str(label) for label in toolchain.cross_import_overlays],
+                 name = repository_name,
+                 sha256 = sha256,
+                 platform = platform,
+@@ -248,6 +251,17 @@ def _standalone_toolchain_impl(module_ctx):
+ 
+ _android_sdk = tag_class(
+     attrs = {
++        "cross_import_overlays": attr.label_list(
++            doc = """\
++`swift_cross_import_overlay` or `swift_cross_import_overlay_group` targets the
++SDK's toolchains register (`swift_toolchain`'s `cross_import_overlays`): a
++target that depends on both of an overlay's modules (its implicit dependencies
++among them) gets the overlay module as a dependency, and its compilation the
++overlay's declaration, so `import MapKit` and `import SwiftUI` bring an overlay
++of both, as on Apple's platforms. As with `implicit_deps`, the overlay modules
++must be built in a configuration in which these are empty.
++""",
++        ),
+         "implicit_deps": attr.label_list(
+             doc = """\
+ Libraries added to every Swift target built for Android as implicit
+@@ -280,6 +294,17 @@ defines Swift toolchains targeting Android.
+ 
+ _wasm_sdk = tag_class(
+     attrs = {
++        "cross_import_overlays": attr.label_list(
++            doc = """\
++`swift_cross_import_overlay` or `swift_cross_import_overlay_group` targets the
++SDK's toolchains register (`swift_toolchain`'s `cross_import_overlays`): a
++target that depends on both of an overlay's modules (its implicit dependencies
++among them) gets the overlay module as a dependency, and its compilation the
++overlay's declaration, so `import MapKit` and `import SwiftUI` bring an overlay
++of both, as on Apple's platforms. As with `implicit_deps`, the overlay modules
++must be built in a configuration in which these are empty.
++""",
++        ),
+         "implicit_deps": attr.label_list(
+             doc = """\
+ Libraries added to every Swift target built for WebAssembly as implicit
+@@ -323,6 +348,15 @@ and defines Swift and C++ toolchains targeting `wasm32-unknown-wasip1` (or
+ )
+ 
+ _toolchain = tag_class(attrs = {
++    "cross_import_overlays": attr.label_list(
++        doc = """\
++`swift_cross_import_overlay` or `swift_cross_import_overlay_group` targets the
++host toolchain registers (`swift_toolchain`'s `cross_import_overlays`), as the
++SDK tags' `cross_import_overlays` do for theirs: Swift built for the host (Linux)
++gets an overlay where it imports both of its modules. The overlay modules must
++be built in a configuration in which these are empty.
++""",
++    ),
+     "name": attr.string(
+         doc = "Repository name of the generated toolchain",
+         mandatory = True,
+diff --git a/swift/internal/compiling.bzl b/swift/internal/compiling.bzl
+index cbfdcc9..265c2d7 100644
+--- a/swift/internal/compiling.bzl
++++ b/swift/internal/compiling.bzl
+@@ -645,16 +645,13 @@ def compile(
+     # TODO(allevato): It would potentially clean things up if we included the
+     # toolchain's implicit dependencies here as well. Do this and make sure it
+     # doesn't break anything unexpected.
+-    if is_feature_enabled(
+-        feature_configuration = feature_configuration,
+-        feature_name = SWIFT_FEATURE_USE_C_MODULES,
+-    ):
+-        cross_imported_overlays = _cross_imported_overlays(
+-            swift_toolchain = toolchains.swift,
+-            user_swift_infos = swift_infos + private_swift_infos + implicit_swift_infos,
+-        )
+-    else:
+-        cross_imported_overlays = []
++    # Isomer: the toolchain's cross-import overlays apply whether or not C
++    # modules are explicit (a toolchain off Apple's platforms registers its
++    # own, with `.swiftoverlay` files from the workspace).
++    cross_imported_overlays = _cross_imported_overlays(
++        swift_toolchain = toolchains.swift,
++        user_swift_infos = swift_infos + private_swift_infos + implicit_swift_infos,
++    )
+     swift_infos_to_propagate = swift_infos + [
+         swift_info
+         for overlay in cross_imported_overlays
+@@ -930,7 +927,12 @@ to use swift_common.compile(include_dev_srch_paths = ...) instead.\
+         cc_compilation_context = merged_compilation_context,
+         const_gather_protocols_file = const_gather_protocols_file,
+         cc_linking_context = merged_cc_info.linking_context,
+-        cross_import_overlays = cross_imported_overlays,
++        # Isomer: every overlay the toolchain registers is declared on every
++        # compile with it, not only where both modules are imported (where
++        # the overlay module is added as a dependency, above): the flags
++        # change how clang's modules are cached, and compiles with and
++        # without them sharing one module cache would build two of each.
++        cross_import_overlays = toolchains.swift.cross_import_overlays,
+         defines = sets.to_list(defines_set),
+         deps_modules_file = deps_modules_file,
+         developer_dirs = toolchains.swift.developer_dirs,
+diff --git a/swift/internal/extensions/androidsdk.BUILD b/swift/internal/extensions/androidsdk.BUILD
+index d070dd0..b71028c 100644
+--- a/swift/internal/extensions/androidsdk.BUILD
++++ b/swift/internal/extensions/androidsdk.BUILD
+@@ -39,6 +39,7 @@ swift_tools(
+             "-Xwrapped-swift=-resource-dir=" + _RESOURCE_DIRS[arch],
+         ],
+         implicit_deps = {implicit_deps},
++        cross_import_overlays = {cross_import_overlays},
+         features = [
+             "swift.lld_gc_workaround",
+             "swift.module_map_no_private_headers",
+diff --git a/swift/internal/extensions/standalone_toolchain.bzl b/swift/internal/extensions/standalone_toolchain.bzl
+index a710f32..9c90c32 100644
+--- a/swift/internal/extensions/standalone_toolchain.bzl
++++ b/swift/internal/extensions/standalone_toolchain.bzl
+@@ -110,6 +110,7 @@ def _standalone_toolchain_impl(repository_ctx):
+         "BUILD.bazel",
+         repository_ctx.attr._build_template,
+         substitutions = {
++            "{cross_import_overlays}": repr(repository_ctx.attr.cross_import_overlays),
+             "{linux_sysroot_version}": linux_sysroot_version,
+             "{swift_version}": repository_ctx.attr.swift_version,
+         },
+@@ -121,6 +122,9 @@ def _standalone_toolchain_impl(repository_ctx):
+ standalone_toolchain = repository_rule(
+     implementation = _standalone_toolchain_impl,
+     attrs = {
++        "cross_import_overlays": attr.string_list(
++            doc = "Labels of the cross-import overlays the host toolchain registers.",
++        ),
+         "platform": attr.string(
+             doc = "The host platform name in the swift package download URL",
+             mandatory = True,
+diff --git a/swift/internal/extensions/swift_sdks.bzl b/swift/internal/extensions/swift_sdks.bzl
+index d6c3231..2e8515d 100644
+--- a/swift/internal/extensions/swift_sdks.bzl
++++ b/swift/internal/extensions/swift_sdks.bzl
+@@ -114,6 +114,7 @@ def _swift_android_sdk_impl(repository_ctx):
+             "{bundle_dir}": bundle_dir,
+             "{cxx_dir}": repo_root + "/cxx",
+             "{implicit_deps}": repr(repository_ctx.attr.implicit_deps),
++            "{cross_import_overlays}": repr(repository_ctx.attr.cross_import_overlays),
+             "{lib_dir}": "{}/{}/swift-resources/usr/lib".format(repo_root, sdk_dir_relative),
+             "{minimum_api}": minimum_api,
+             "{swift_version}": repository_ctx.attr.swift_version,
+@@ -126,6 +127,12 @@ def _swift_android_sdk_impl(repository_ctx):
+ 
+ swift_android_sdk_repository = repository_rule(
+     attrs = _common_attrs() | {
++        "cross_import_overlays": attr.string_list(
++            doc = """\
++Labels of the cross-import overlays the SDK's toolchains register
++(`swift_toolchain`'s `cross_import_overlays`).
++""",
++        ),
+         "implicit_deps": attr.string_list(
+             doc = """\
+ Labels of the libraries the SDK's toolchains add to every Swift target as
+@@ -315,6 +322,7 @@ def _swift_wasm_sdk_impl(repository_ctx):
+     substitutions = {
+         "{bundle_dir}": bundle_dir,
+         "{implicit_deps}": repr(repository_ctx.attr.implicit_deps),
++        "{cross_import_overlays}": repr(repository_ctx.attr.cross_import_overlays),
+         "{resource_dir}": resource_dir,
+         "{sdkroot}": sdkroot,
+         "{swift_version}": repository_ctx.attr.swift_version,
+@@ -334,6 +342,12 @@ def _swift_wasm_sdk_impl(repository_ctx):
+ 
+ swift_wasm_sdk_repository = repository_rule(
+     attrs = _common_attrs() | {
++        "cross_import_overlays": attr.string_list(
++            doc = """\
++Labels of the cross-import overlays the SDK's toolchains register
++(`swift_toolchain`'s `cross_import_overlays`).
++""",
++        ),
+         "implicit_deps": attr.string_list(
+             doc = """\
+ Labels of the libraries the SDK's toolchains add to every Swift target as
+diff --git a/swift/internal/extensions/toolchain.BUILD b/swift/internal/extensions/toolchain.BUILD
+index 5f950a4..8de172c 100644
+--- a/swift/internal/extensions/toolchain.BUILD
++++ b/swift/internal/extensions/toolchain.BUILD
+@@ -337,6 +337,7 @@ swift_toolchain(
+ 
+ swift_toolchain(
+     name = "swift_toolchain_exec",
++    cross_import_overlays = {cross_import_overlays},
+     arch = select({
+         "@platforms//cpu:aarch64": "aarch64",
+         "@platforms//cpu:x86_64": "x86_64",
+diff --git a/swift/internal/extensions/wasmsdk.BUILD b/swift/internal/extensions/wasmsdk.BUILD
+index 2136d28..aa56176 100644
+--- a/swift/internal/extensions/wasmsdk.BUILD
++++ b/swift/internal/extensions/wasmsdk.BUILD
+@@ -33,6 +33,7 @@ swift_toolchain(
+         "-Xwrapped-swift=-resource-dir=" + _RESOURCE_DIR,
+     ] + {swift_toolset_copts},
+     implicit_deps = {implicit_deps},
++    cross_import_overlays = {cross_import_overlays},
+     features = [
+         "swift.module_map_no_private_headers",
+         "swift.no_embed_debug_module",
+diff --git a/swift/swift_cross_import_overlay.bzl b/swift/swift_cross_import_overlay.bzl
+index 560718c..a3f80f1 100644
+--- a/swift/swift_cross_import_overlay.bzl
++++ b/swift/swift_cross_import_overlay.bzl
+@@ -28,6 +28,17 @@ def _get_sole_module_name(swift_info, attr):
+               "disambiguate them.").format(attr = attr))
+     return swift_info.direct_modules[0].name
+ 
++def _swiftoverlay(ctx):
++    """The `.swiftoverlay` file: a `File` from `swiftoverlay_file`, which the
++    compile action takes as an input, or the SDK path `swiftoverlay` names."""
++    if ctx.file.swiftoverlay_file and ctx.attr.swiftoverlay:
++        fail("Set one of 'swiftoverlay' and 'swiftoverlay_file', not both.")
++    if ctx.file.swiftoverlay_file:
++        return ctx.file.swiftoverlay_file
++    if not ctx.attr.swiftoverlay:
++        fail("Set 'swiftoverlay' (an SDK path) or 'swiftoverlay_file' (a label).")
++    return ctx.attr.swiftoverlay
++
+ def _swift_cross_import_overlay_impl(ctx):
+     bystanding_module = ctx.attr.bystanding_module_name or _get_sole_module_name(
+         ctx.attr.bystanding_module[SwiftInfo],
+@@ -42,7 +53,7 @@ def _swift_cross_import_overlay_impl(ctx):
+             bystanding_module = bystanding_module,
+             declaring_module = declaring_module,
+             swift_infos = [dep[SwiftInfo] for dep in ctx.attr.deps],
+-            swiftoverlay_file = ctx.attr.swiftoverlay,
++            swiftoverlay_file = _swiftoverlay(ctx),
+         ),
+     ]
+ 
+@@ -99,7 +110,17 @@ dependencies when a target depends on both `declaring_module` and
+         ),
+         "swiftoverlay": attr.string(
+             doc = "The path to the SDK `.swiftoverlay` file that declares this cross-import.",
+-            mandatory = True,
++            mandatory = False,
++        ),
++        "swiftoverlay_file": attr.label(
++            allow_single_file = [".swiftoverlay"],
++            doc = """\
++The `.swiftoverlay` file that declares this cross-import, as a label: a file in
++the workspace (named for the bystanding module, `SwiftUI.swiftoverlay`), which
++each compilation the cross-import applies to takes as an input. Set this or
++`swiftoverlay`, for a cross-import that isn't one of an SDK's.
++""",
++            mandatory = False,
+         ),
+     },
+     doc = """\
+diff --git a/swift/toolchains/config/compile_config.bzl b/swift/toolchains/config/compile_config.bzl
+index c0cda3c..e52d175 100644
+--- a/swift/toolchains/config/compile_config.bzl
++++ b/swift/toolchains/config/compile_config.bzl
+@@ -988,7 +988,6 @@ def compile_action_configs(
+         ActionConfigInfo(
+             actions = all_compile_action_names(),
+             configurators = [_cross_import_overlays_configurator],
+-            features = [SWIFT_FEATURE_USE_C_MODULES],
+         ),
+         ActionConfigInfo(
+             actions = all_compile_action_names(),
+@@ -2472,12 +2471,20 @@ def _plugin_search_paths_configurator(prerequisites, args):
+ 
+ def _cross_import_overlays_configurator(prerequisites, args):
+     """Adds cross-import overlay declarations to the command line."""
+-    if prerequisites.cross_import_overlays:
+-        args.add("-Xfrontend", "-disable-cross-import-overlay-search")
++    if not prerequisites.cross_import_overlays:
++        return None
++    # Off Darwin the driver leaves cross-import overlays off: without this the
++    # declarations below are read and nothing is imported.
++    args.add("-Xfrontend", "-enable-cross-import-overlays")
++    args.add("-Xfrontend", "-disable-cross-import-overlay-search")
++    inputs = []
+     for overlay in prerequisites.cross_import_overlays:
+         args.add("-Xfrontend", "-swift-module-cross-import")
+         args.add("-Xfrontend", overlay.declaring_module)
+         args.add("-Xfrontend", overlay.swiftoverlay_file)
++        if type(overlay.swiftoverlay_file) == "File":
++            inputs.append(overlay.swiftoverlay_file)
++    return ConfigResultInfo(inputs = inputs)
+ 
+ def _explicit_swift_module_map_configurator(
+         prerequisites,

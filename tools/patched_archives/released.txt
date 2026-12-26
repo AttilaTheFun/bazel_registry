@@ -7,3 +7,4 @@ hermetic_android_toolchains@0.5.0.isomer.3
 rules_swift@4.4.0.isomer.2
 rules_swift@4.4.0.isomer.4
 rules_swift@4.4.0.isomer.5
+rules_swift@4.4.0.isomer.6
