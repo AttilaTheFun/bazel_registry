@@ -1,23 +1,16 @@
-name: Releases
-# Adds the newest published release of each module tools/add_releases.py
-# follows (isomer, and isomer_android_maven from isomer's releases) that the
-# registry hasn't got, so a release reaches the registry without anyone
-# opening a pull request for it: every hour, or at
-# once when dispatched (Actions › Releases › Run workflow, or the API's
-# workflow dispatch), for one module or one release of it.
+# bazel_registry's release job: the newest published release of each module tools/add_releases.py follows that the
+# registry hasn't got, added, so a release reaches the registry without anyone opening a pull request for it. Every
+# hour, or at once when dispatched, for one module or one release of it.
 #
-# The new entry goes in a pull request this workflow opens and merges once
-# Check passes on it, as an agent merges one: entries need no code owner.
-# Check is dispatched on the pull request's branch, since a pull request
-# opened with the workflow's own token starts no workflow of its own accord.
-# Since Actions may open pull requests, it does start Check's pull_request
-# run, held for a maintainer's approval, and main's protection holds the
-# merge until that run passes: this workflow approves it and waits for it
-# too (bazel_registry#40 sat there). A pull request
-# already open for the same versions (an earlier run's, whose check or merge
-# failed) is left for someone to look at, not opened again.
-#
-# On Nimbus' `ci` runner, as Check is (Logan, 2026-12-17).
+# The new entry goes in a pull request this job opens and merges once `pr` passes on it: entries need no code owner.
+# `pr` is dispatched on its branch, since a pull request opened with the job's own token starts no run by itself; the
+# run GitHub makes for it is held for a maintainer's approval, and main's protection holds the merge until that passes,
+# so this job approves it and waits for it too (bazel_registry#40). A pull request already open for the same versions
+# (an earlier run's, whose check or merge failed) is left for someone to look at, not opened again.
+# One pre-merge, one post-merge and one release job per repository, each on Nimbus' one CI image (`[self-hosted, ci]`:
+# Linux, and macOS in juicebox); none on GitHub's runners.
+# It signs nothing and fetches no secret: it works with the job's own token.
+name: release
 on:
   schedule:
     - cron: "17 * * * *"
@@ -29,20 +22,26 @@ on:
       tag:
         description: "With module: only this release's tag (e.g. v0.40.1), of any age"
         required: false
-# One run at a time, none cancelled.
+# One at a time, none cancelled.
 concurrency:
-  group: releases
+  group: release
   cancel-in-progress: false
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
-  add:
+  release:
     runs-on: [self-hosted, ci]
     timeout-minutes: 60
+    permissions:
+      # The entry's branch and its merge; its pull request; `pr` dispatched and approved.
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: New releases
         id: add
         env:
@@ -50,7 +49,7 @@ jobs:
           MODULE: ${{ inputs.module }}
           TAG: ${{ inputs.tag }}
         run: python3 tools/add_releases.py ${MODULE:+--module "$MODULE"} ${TAG:+--tag "$TAG"}
-      - name: Check
+      - name: Every version is what its entry says
         if: steps.add.outputs.title != ''
         run: python3 tools/check_registry.py
       - name: Pull request, checked and merged
@@ -70,30 +69,30 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git add modules
-          git commit -q -m "$TITLE" -m "Added by the Releases workflow: $RUN"
+          git commit -q -m "$TITLE" -m "Added by the release workflow: $RUN"
           git push -q --force origin "$BRANCH"
           head="$(git rev-parse HEAD)"
           pr="$(gh pr create --base main --head "$BRANCH" --title "$TITLE" \
-            --body "Published releases, added by tools/add_releases.py in $RUN, which merges this once Check passes.")"
+            --body "Published releases, added by tools/add_releases.py in $RUN, which merges this once \`pr\` passes.")"
           echo "$pr"
-          gh workflow run check.yml --ref "$BRANCH"
+          gh workflow run pr.yml --ref "$BRANCH"
           # The dispatched run, once GitHub lists it.
           check=""
           for _ in $(seq 30); do
-            check="$(gh run list --workflow check.yml --branch "$BRANCH" --event workflow_dispatch \
+            check="$(gh run list --workflow pr.yml --branch "$BRANCH" --event workflow_dispatch \
               --json databaseId,headSha --jq "map(select(.headSha == \"$head\"))[0].databaseId // \"\"")"
             [ -z "$check" ] || break
             sleep 10
           done
-          [ -n "$check" ] || { echo "::error::Check's run on $BRANCH didn't start"; exit 1; }
+          [ -n "$check" ] || { echo "::error::pr's run on $BRANCH didn't start"; exit 1; }
           gh run watch "$check" --exit-status --interval 30 > /dev/null
-          # The pull request's own run of Check, if it has one, held for
+          # The pull request's own run of `pr`, if it has one, held for
           # approval: approved, and waited for.
-          for held in $(gh run list --workflow check.yml --branch "$BRANCH" --event pull_request \
+          for held in $(gh run list --workflow pr.yml --branch "$BRANCH" --event pull_request \
               --json databaseId,headSha,conclusion \
               --jq "map(select(.headSha == \"$head\" and .conclusion == \"action_required\"))[].databaseId"); do
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$held/approve" > /dev/null \
-              || { echo "::error::Check's run $held on $pr waits for approval; approve it, then merge $pr"; exit 1; }
+              || { echo "::error::pr's run $held on $pr waits for approval; approve it, then merge $pr"; exit 1; }
             sleep 5
             gh run watch "$held" --exit-status --interval 30 > /dev/null
           done
