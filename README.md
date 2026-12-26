@@ -30,12 +30,12 @@ modules/<name>/<version>/source.json   its tag archive: url, integrity, strip_pr
 
 ## Adding a version
 
-A version is added only for a released tag. The Releases workflow
-(`.github/workflows/releases.yml`) adds the newest published release of
+A version is added only for a released tag. The `release` workflow
+(`.github/workflows/release.yml`) adds the newest published release of
 each module `tools/add_releases.py` follows (isomer, and isomer_android,
 isomer_android_maven and isomer_apple from isomer's releases) every hour, or at once
 when dispatched (for one module, or one release of any age): it opens the
-pull request, runs Check on it and merges it.
+pull request, runs `pr` on it and merges it.
 
 Any other version is added by a pull request of its own:
 
@@ -90,9 +90,9 @@ version; `--drop-includes` also removes `include()` lines, which only a root
 module may have (for included files that declare only the fork's own
 development dependencies).
 
-CI (the Check workflow, `.github/workflows/check.yml`: `tools/check_registry.py`
-on GitHub's own Ubuntu runner, on every pull request and every commit on
-main) checks every version:
+CI (`tools/check_registry.py`, in `pr` on every pull request and `main` on
+every commit on main, `.github/workflows/`, both on our own runner)
+checks every version:
 - its archive's hash matches `integrity`;
 - its MODULE.bazel is the archive's own, naming the same version (for a
   fork's entry: its patches match their hashes, apply in order, and give
@@ -143,12 +143,11 @@ an error. A version is added to the list when isomer moves to it.
 
 `build` with no version makes the listed versions' archives (`--all`: every
 patched version's), and writes each one's release notes beside it. The
-Archives workflow (`.github/workflows/archives.yml`) runs `publish --draft`
-on every commit on main that changes `modules/` or the tool: each listed
-version without a release gets a draft one, published by hand (its
-archive's URL answers only once it is). A version released before is made
+`main` workflow (`.github/workflows/main.yml`) runs `publish` on every
+commit on main: each listed version without a release gets one, published
+directly. A version released before is made
 again and its tar compared with the released one's: a difference fails the
 run. A released archive, like an entry, is never replaced. On a pull
-request the workflow runs the package's tests and makes the listed
+request the `pr` workflow runs the package's tests and makes the listed
 versions' archives, so a listed entry whose archive can't be made is found
 before it merges.

@@ -1,0 +1,36 @@
+# bazel_registry's pre-merge job, the required check: each version's archive is what its entry says
+# (tools/check_registry.py, which fetches each one), the tests of tools/patched_archives, and the listed patched
+# versions' archives made (README.md, "Patched versions as archives"), so an entry whose archive can't be made is found
+# before it merges. It releases nothing.
+# The release job (release.yml) dispatches it on the branch of each pull request it opens.
+# One pre-merge, one post-merge and one release job per repository, each on Nimbus' one CI image (`[self-hosted, ci]`:
+# Linux, and macOS in juicebox); none on GitHub's runners.
+# A fork's pull request runs nothing: it reaches no Nimbus runner. Its skipped check counts as passed, so nobody merges a
+# fork's pull request directly: a maintainer reads it and pushes it to a branch here, which runs `pr`.
+name: pr
+on:
+  pull_request:
+  workflow_dispatch:
+# A pull request's newer push cancels its older run; a dispatched run is a group of its own.
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  pr:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - name: Every version is what its entry says
+        run: python3 tools/check_registry.py
+      - name: The patched versions' tool, and their archives
+        run: |
+          swift test --package-path tools/patched_archives
+          swift run --package-path tools/patched_archives patched-archives build --output "$RUNNER_TEMP/archives"

@@ -1,0 +1,38 @@
+# bazel_registry's post-merge job: each version's archive is what its entry says (tools/check_registry.py); then each
+# patched version listed in tools/patched_archives/released.txt as an archive with its patches applied, released here,
+# tagged <module>-<version> (README.md, "Patched versions as archives"): one without a release gets it, published
+# directly (Logan, 2026-12-17); one with it has its archive made again and compared with the released one, and a
+# difference fails the run. The pull requests release.yml merges start no run of this (the job's own token made them):
+# they add released modules, never patched ones, so there is nothing to publish.
+# One pre-merge, one post-merge and one release job per repository, each on Nimbus' one CI image (`[self-hosted, ci]`:
+# Linux, and macOS in juicebox); none on GitHub's runners.
+name: main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+# One at a time: two never publish at once.
+concurrency:
+  group: main
+  cancel-in-progress: false
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  main:
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 30
+    permissions:
+      # The patched versions' releases.
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - name: Every version is what its entry says
+        run: python3 tools/check_registry.py
+      - name: Each patched version's archive, released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: swift run --package-path tools/patched_archives patched-archives publish --repository "$GITHUB_REPOSITORY"
