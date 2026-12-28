@@ -1,0 +1,8 @@
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -1,4 +1,4 @@
+-module(name = "three", version = "0.5.0")
++module(name = "three", version = "0.5.1")
+ 
+ bazel_dep(name = "platforms", version = "1.1.0")
+ bazel_dep(name = "rules_apple", version = "5.3.1.applecross.7", repo_name = "build_bazel_rules_apple")

@@ -1,6 +1,6 @@
 # Bazel registry
 
-A Bazel registry for this account's modules (Isomer, Visor and the forks
+A Bazel registry for this account's modules (Isomer, Three, Visor and the forks
 they need until upstream takes their changes), alongside the
 [Bazel Central Registry](https://registry.bazel.build). Each version points
 at a release's tag archive, with its hash.
@@ -24,18 +24,18 @@ The [registry format](https://bazel.build/external/registry):
 
 ```
 modules/<name>/metadata.json           the module's versions
-modules/<name>/<version>/MODULE.bazel  that release's MODULE.bazel, unchanged
+modules/<name>/<version>/MODULE.bazel  the release's MODULE.bazel after any patches
 modules/<name>/<version>/source.json   its tag archive: url, integrity, strip_prefix
 ```
 
 ## Adding a version
 
 A version is added only for a released tag. The `release` workflow
-(`.github/workflows/release.yml`) adds the newest published release of
-each module `tools/add_releases.py` follows (isomer, and isomer_android,
-isomer_android_maven and isomer_apple from isomer's releases) every hour, or at once
-when dispatched (for one module, or one release of any age): it opens the
-pull request, runs `pr` on it and merges it.
+(`.github/workflows/release.yml`) checks for new releases of Three and
+Isomer every hour. For Isomer, `tools/add_releases.py` also adds
+`isomer_android`, `isomer_android_maven`, `isomer_apple` and `isomer_frameworks`.
+The workflow opens a pull request, runs `pr` on it and merges it. You can
+also dispatch it for a single module or a specific release of any age.
 
 Any other version is added by a pull request of its own:
 

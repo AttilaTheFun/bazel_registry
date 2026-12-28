@@ -1,0 +1,9 @@
+{
+    "url": "https://github.com/AttilaTheFun/three/archive/refs/tags/v0.5.1.tar.gz",
+    "integrity": "sha256-8mK6R0dcFTBZnNz6xcpqBjy5XXwrjmBi3nDotMTijrA=",
+    "strip_prefix": "three-0.5.1",
+    "patches": {
+        "module_dot_bazel.patch": "sha256-wOYb9cn0htyVo4g29o/S84YFyHsFqPNGvKTyw2Xt9q4="
+    },
+    "patch_strip": 1
+}

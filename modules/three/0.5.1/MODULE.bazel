@@ -1,0 +1,76 @@
+module(name = "three", version = "0.5.1")
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_apple", version = "5.3.1.applecross.7", repo_name = "build_bazel_rules_apple")
+bazel_dep(name = "apple_support", version = "2.13.0")
+bazel_dep(name = "rules_cc", version = "0.2.18")
+bazel_dep(name = "isomer", version = "0.85.1")
+bazel_dep(name = "rules_swift", version = "4.4.0.isomer.6")
+bazel_dep(name = "rules_shell", version = "0.8.0", dev_dependency = True)
+
+# Only the root module can configure rules_swift's toolchain. A consumer
+# of Three chooses its own Swift toolchain and optional Wasm SDK.
+swift = use_extension("@rules_swift//swift:extensions.bzl", "swift", dev_dependency = True)
+swift.toolchain(name = "swift_toolchain", swift_version = "6.4.2")
+swift.wasm_sdk(
+    url = "https://github.com/AttilaTheFun/isomer_hermetic_toolchains/releases/download/isomer-6.4.2.11/swift-6.4.2-RELEASE_wasm.artifactbundle.tar.gz",
+    sha256 = "fefd72a074d43d5399e726882760ea457e07a59895737b2b8c20871b1b5009da",
+    implicit_deps = ["@isomer//:implicit_frameworks"],
+    cross_import_overlays = ["@isomer//frameworks/map_kit:cross_import_overlays"],
+)
+use_repo(swift, "swift_toolchain", "swift_toolchain_ubuntu24.04-aarch64", "swift_toolchain_xcode")
+
+register_toolchains(
+    "@swift_toolchain//:swift_toolchain_exec_ubuntu24.04",
+    "@swift_toolchain//:cc_toolchain_wasm32_ubuntu24.04",
+    "@swift_toolchain//:swift_toolchain_wasm32_ubuntu24.04",
+    "@swift_toolchain//:swift_toolchain_exec_ubuntu24.04-aarch64",
+    "@swift_toolchain//:cc_toolchain_wasm32_ubuntu24.04-aarch64",
+    "@swift_toolchain//:swift_toolchain_wasm32_ubuntu24.04-aarch64",
+    "@swift_toolchain//:cc_toolchain_wasm32_xcode",
+    "@swift_toolchain//:swift_toolchain_wasm32_xcode",
+    dev_dependency = True,
+)
+
+bazel_dep(name = "rules_swift_package_manager", version = "1.26.0")
+
+swift_deps = use_extension("@rules_swift_package_manager//:extensions.bzl", "swift_deps")
+swift_deps.from_package(
+    resolved = "//Examples/Gallery:Package.resolved",
+    swift = "//Dependencies:Package.swift",
+)
+use_repo(swift_deps, "swift_package", "swiftpkg_isomer", "swiftpkg_shireworks_kit")
+inject_repo(swift_deps, "isomer")
+
+# The same Apple SDK and ported bundling tools as Isomer. On Linux the
+# builder supplies the SDK and tools through its Bazel downloader.
+bazel_dep(name = "rules_applecross", version = "0.0.3.main.20261221.5417b68")
+apple_cross_toolchain = use_extension("@rules_applecross//toolchain:extensions.bzl", "apple_cross_toolchain")
+apple_cross_toolchain.swift(
+    name = "applecross_swift",
+    platform_sha256 = {
+        "ubuntu24.04": "2e9ebec040ad459dd89a6d093a02d8314939135104850fae4d5c0f174fb3ba8c",
+        "ubuntu24.04-aarch64": "307772afcc0b9501faa4797eb4197076facf5768593a0d8d2b83615c95b0040e",
+        "xcode": "0a7d8489900d21dbf5f0187cb570e646a4c0226d0ddef2cbde8c7f54dfe79736",
+    },
+    swift_version = "6.4.2",
+)
+apple_cross_toolchain.configure(
+    name = "apple_cross_toolchain",
+    apple_sdk_urls = ["https://apple-sdks.invalid/apple-sdks-27.2.tar.gz"],
+    local_xcode = True,
+    # Its ported tools from its main, ahead of a release (tools/applecross).
+    ported_tools_manifest = "@isomer//tools/applecross:ported_tools.sha256",
+    ported_tools_urls = ["https://ported-tools.invalid/sha256/{sha256}"],
+    swift_tools = {
+        "aarch64": "@applecross_swift_ubuntu24.04-aarch64//:tools",
+        "x86_64": "@applecross_swift_ubuntu24.04//:tools",
+    },
+    swift_tools_macos = "@applecross_swift_xcode//:tools",
+    xcode_version = "27.2",
+)
+use_repo(apple_cross_toolchain, "apple_cross_toolchain")
+register_toolchains(
+    "@rules_applecross//toolchain:apple_bundling_on_linux",
+    "@rules_applecross//toolchain:apple_bundling_on_macos",
+)
