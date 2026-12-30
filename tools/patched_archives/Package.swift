@@ -2,7 +2,7 @@
 // patched-archives: each patched version in this registry (a version like 4.4.0.isomer.1, upstream's source and
 // the entry's patches) as one archive of its own, with the patches applied, so a build can take the module by
 // `archive_override(urls = …, integrity = …)` without listing this registry. The `main` workflow
-// (.github/workflows/main.yml) publishes each one as a release of this repository; README.md, "Patched
+// (.github/workflows/release.yml) publishes each one as a release of this repository; README.md, "Patched
 // versions as archives".
 import PackageDescription
 

@@ -1,19 +1,20 @@
 # bazel_registry's release job: the newest published release of each module tools/add_releases.py follows that the
-# registry hasn't got, added, so a release reaches the registry without anyone opening a pull request for it. Every
-# hour, or at once when dispatched, for one module or one release of it.
+# registry hasn't got, added, so a release reaches the registry without anyone opening a pull request for it. By hand,
+# right after a module's release is published: for every module, for one, or for one release of it. Then each patched
+# version listed in tools/patched_archives/released.txt as an archive with its patches applied, released here, tagged
+# <module>-<version> (README.md, "Patched versions as archives"): one without a release gets it, published directly
+# (Logan, 2026-12-17); one with it has its archive made again and compared, and a difference fails the run.
 #
 # The new entry goes in a pull request this job opens and merges once `pr` passes on it: entries need no code owner.
 # `pr` is dispatched on its branch, since a pull request opened with the job's own token starts no run by itself; the
 # run GitHub makes for it is held for a maintainer's approval, and main's protection holds the merge until that passes,
 # so this job approves it and waits for it too (bazel_registry#40). A pull request already open for the same versions
 # (an earlier run's, whose check or merge failed) is left for someone to look at, not opened again.
-# One pre-merge, one post-merge and one release job per repository, each on Nimbus' one CI image (`[self-hosted, ci]`:
-# Linux, and macOS in juicebox); none on GitHub's runners.
+# Two jobs per repository, one before a merge (pr.yml) and this one, each in one container of Nimbus' CI image
+# (`[self-hosted, ci]`); nothing runs after a merge.
 # It signs nothing and fetches no secret: it works with the job's own token.
 name: release
 on:
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       module:
@@ -97,3 +98,8 @@ jobs:
             gh run watch "$held" --exit-status --interval 30 > /dev/null
           done
           gh pr merge "$pr" --squash --delete-branch
+      # Last, so that a difference here doesn't keep a new release out of the registry.
+      - name: Each patched version's archive, released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: swift run --package-path tools/patched_archives patched-archives publish --repository "$GITHUB_REPOSITORY"

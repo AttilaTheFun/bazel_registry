@@ -32,7 +32,7 @@ modules/<name>/<version>/source.json   its tag archive: url, integrity, strip_pr
 
 A version is added only for a released tag. The `release` workflow
 (`.github/workflows/release.yml`) checks for new releases of Three and
-Isomer every hour. For Isomer, `tools/add_releases.py` also adds
+Isomer, started by hand once one is published. For Isomer, `tools/add_releases.py` also adds
 `isomer_android`, `isomer_android_maven`, `isomer_apple` and `isomer_frameworks`.
 The workflow opens a pull request, runs `pr` on it and merges it. You can
 also dispatch it for a single module or a specific release of any age.
@@ -143,8 +143,8 @@ an error. A version is added to the list when isomer moves to it.
 
 `build` with no version makes the listed versions' archives (`--all`: every
 patched version's), and writes each one's release notes beside it. The
-`main` workflow (`.github/workflows/main.yml`) runs `publish` on every
-commit on main: each listed version without a release gets one, published
+`release` workflow (`.github/workflows/release.yml`, by hand) runs `publish`
+last: each listed version without a release gets one, published
 directly. A version released before is made
 again and its tar compared with the released one's: a difference fails the
 run. A released archive, like an entry, is never replaced. On a pull
