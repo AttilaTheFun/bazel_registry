@@ -54,6 +54,7 @@ jobs:
         if: steps.add.outputs.title != ''
         run: python3 tools/check_registry.py
       - name: Pull request, checked and merged
+        id: entry
         if: steps.add.outputs.title != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +65,7 @@ jobs:
           open="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
           if [ -n "$open" ]; then
             echo "::warning::$TITLE: $open is open already"
+            echo "pending=$open" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
@@ -103,3 +105,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: swift run --package-path tools/patched_archives patched-archives publish --repository "$GITHUB_REPOSITORY"
+      # A module whose release wasn't added is only a warning above, so that the others go ahead: here it fails the run,
+      # by name. Main as merged counts, or the pull request found open.
+      - name: Every newest release is in the registry
+        if: ${{ !cancelled() && steps.add.conclusion == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODULE: ${{ inputs.module }}
+          TAG: ${{ inputs.tag }}
+          PENDING: ${{ steps.entry.outputs.pending }}
+        run: |
+          git fetch -q --depth 1 origin +refs/heads/main:refs/remotes/origin/main
+          python3 tools/add_releases.py --check origin/main --pending "$PENDING" ${MODULE:+--module "$MODULE"} ${TAG:+--tag "$TAG"}
